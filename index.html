@@ -46,6 +46,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #pvPages canvas{display:block;width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 #parts li .acts{flex-wrap:nowrap}
+#parts li label{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+#parts li label input{font-weight:400}
+#parts .flag{color:var(--warn);font-weight:600}
+#pvPages .flag{color:var(--warn);font-weight:700;font-size:13px}
 #msg{color:var(--warn);min-height:1.5em}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600&display=swap">
@@ -55,7 +59,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p id="msg" role="status"></p>
 <div id="work" hidden>
  <div class="bar">
-  <label>Find titles by<select id="mode"><option value="head">Large headings</option><option value="marks">PDF bookmarks</option><option value="word">A word at the top of the page</option><option value="every">Every N pages</option><option value="manual">I will pick pages myself</option></select></label>
+  <label>Find titles by<select id="mode"><option value="journal">Journal issue (cover, contents, articles)</option><option value="head">Large headings</option><option value="marks">PDF bookmarks</option><option value="word">A word at the top of the page</option><option value="every">Every N pages</option><option value="manual">I will pick pages myself</option></select></label>
   <label id="wordL" hidden>Word or phrase<input id="word" placeholder="e.g. Chapter"></label>
   <label id="everyL" hidden>Pages per file<input id="every" type="number" min="1" value="2" style="width:90px"></label>
   <label>Prefix<input id="prefix" value="A" style="width:80px"></label>
@@ -81,7 +85,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <script>
 const $=id=>document.getElementById(id);
-let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),job=0,observer,dl=null;
+let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),offset=0,job=0,observer,dl=null;
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const say=t=>$('msg').textContent=$('pvMsg').textContent=t;
 const clean=s=>s.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80).replace(/[. ]+$/,'');
@@ -104,7 +108,14 @@ async function load(buf){
    }
    lines.sort((a,b)=>a.y-b.y);
    lines.forEach(l=>l.text=l.bits.sort((a,b)=>a[0]-b[0]).map(b=>b[1]).join(' ').replace(/\s+/g,' ').trim());
-   info.push({lines,h:vp.height});
+   let blank=false;
+   if(!lines.length){
+    const v=p.getViewport({scale:.15}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+    const x=c.getContext('2d');await p.render({canvasContext:x,viewport:v}).promise;
+    const px=x.getImageData(0,0,c.width,c.height).data;blank=true;
+    for(let j=0;j<px.length;j+=4)if(px[j]<245||px[j+1]<245||px[j+2]<245){blank=false;break}
+   }
+   info.push({lines,h:vp.height,blank});
    if(my!==job)return;
    if(i%10===0)say(`Reading page ${i} of ${doc.numPages}…`);
   }
@@ -121,8 +132,20 @@ async function load(buf){
    p.heading=big.filter(l=>l.size===top).slice(0,3).map(l=>l.text).join(' ');
    p.first=p.heading||(p.lines[0]?.text??'');
   });
+  const votes={};
+  info.forEach((p,i)=>{
+   p.big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*2).map(l=>l.text).join(' ');
+   p.toc=p.lines.some(l=>l.size>=body*1.5&&/目\s*[录次錄]|\bcontents\b/i.test(l.text));
+   const all=p.lines.map(l=>l.text).join(' ');
+   p.cont=[...new Set([
+    ...[...all.matchAll(/continue[ds]?\s+on\s+(?:page|p\.)\s*(\d+)/gi)].map(m=>+m[1]),
+    ...[...all.replace(/\s+/g,'').matchAll(/[下轉转]{1,2}(?:本刊)?第?(\d+)[页頁]/g)].map(m=>+m[1])])];
+   p.lines.forEach(l=>{if(l.y>p.h*.9&&/^\d{1,4}$/.test(l.text)){const d=i+1-l.text;votes[d]=(votes[d]||0)+1}});
+  });
+  offset=+(Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
   pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();
-  $('mode').value=marks.length>1?'marks':body?'head':'manual';
+  const journal=info.some(p=>p.toc)&&info.filter(p=>p.big&&!p.toc).length>1;
+  $('mode').value=journal?'journal':marks.length>1?'marks':body?'head':'manual';
   $('work').hidden=false;
   say(body?'':'This PDF has no readable text (it looks scanned). Click the first page of each title, or use Every N pages.');
   thumbs();detect();
@@ -132,7 +155,8 @@ async function load(buf){
 function detect(){
  const m=$('mode').value;
  $('wordL').hidden=m!=='word';$('everyL').hidden=m!=='every';
- starts=new Map();custom.clear();
+ starts=new Map();custom.clear();edits.clear();
+ if(m==='journal')journal();
  if(m==='marks')marks.forEach(([i,t])=>{if(!starts.has(i))starts.set(i,t)});
  let prev='';
  pages.forEach((p,i)=>{
@@ -141,16 +165,58 @@ function detect(){
   if(m==='word'&&w){const l=p.lines.slice(0,8).find(l=>l.text.toLowerCase().includes(w));if(l)starts.set(i,l.text)}
   if(m==='every'&&i%Math.max(1,+$('every').value|0)===0)starts.set(i,p.first);
  });
- if(!starts.has(0))starts.set(0,pages[0].first);
+ if(!starts.has(0))starts.set(0,m==='journal'?'Cover':pages[0].first);
  render();
 }
 
+function journal(){
+ const arts=pages.map((p,i)=>i&&p.big&&!p.toc?i:-1).filter(i=>i>0);
+ const first=arts[0]??pages.length;
+ const nums=arts.map(i=>i+1-offset);
+ const isToc=p=>p.toc||nums.filter(n=>p.lines.some(l=>new RegExp('(^|\\s)'+n+'$').test(l.text))).length>=Math.max(2,Math.ceil(nums.length/2));
+ starts.set(0,'Cover');
+ let inToc=false;
+ for(let i=1;i<first;i++){
+  const p=pages[i];if(p.blank)continue;
+  if(isToc(p)){if(!inToc)starts.set(i,'Contents');inToc=true}
+  else{starts.set(i,'Front page: '+p.first);inToc=false}
+ }
+ arts.forEach(i=>starts.set(i,pages[i].big));
+ const last=pages.length-1;
+ if(arts.length&&last>arts.at(-1)&&!pages[last].blank&&pages[last].lines.map(l=>l.text).join('').length<200)starts.set(last,'Back cover');
+}
+
+const ranges=list=>{
+ const out=[];
+ for(const i of list){const r=out.at(-1);if(r&&i===r[1]+1)r[1]=i;else out.push([i,i])}
+ return out.map(([a,b])=>a===b?`${a+1}`:`${a+1}-${b+1}`).join(', ');
+};
+function readRanges(text){
+ const out=[];
+ for(const bit of text.split(/[,，]/)){
+  const m=bit.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+  if(!m)return null;
+  const a=+m[1],b=+(m[2]||m[1]);
+  if(a<1||b>pages.length||b<a)return null;
+  for(let i=a;i<=b;i++)if(!out.includes(i-1))out.push(i-1);
+ }
+ return out;
+}
 function parts(){
- const s=[...starts.keys()].sort((a,b)=>a-b),pre=$('prefix').value,n=+$('start').value||0;
+ const s=[...starts.keys()].sort((a,b)=>a-b),pre=$('prefix').value,n=+$('start').value||0,skip=$('mode').value==='journal';
  return s.map((from,k)=>{
   const title=starts.get(from)||'';
   let auto=pre+(n+k);if($('addTitle').checked&&clean(title))auto+=' - '+clean(title);
-  return{from,to:(s[k+1]??pages.length)-1,title,name:custom.get(from)??auto};
+  const end=s[k+1]??pages.length,own=[],extra=[],notes=[];
+  for(let i=from;i<end;i++)if(!(skip&&pages[i].blank))own.push(i);
+  for(const i of own)for(const num of pages[i].cont){
+   const t=num+offset-1;
+   if(t<0||t>=pages.length){notes.push(`Page ${i+1} says “continued on page ${num}”, but that page was not found.`);continue}
+   if(!own.includes(t)&&!extra.includes(t))extra.push(t);
+   notes.push(`Page ${i+1} says “continued on page ${num}” (PDF page ${t+1}).`);
+  }
+  const list=edits.get(from)??[...own,...extra];
+  return{from,list,extra,notes,title,name:custom.get(from)??auto};
  });
 }
 
@@ -162,15 +228,24 @@ function render(){
   inp.value=p.name;inp.id='n'+p.from;inp.setAttribute('aria-label','File name');
   inp.onchange=()=>{inp.value.trim()?custom.set(p.from,inp.value):custom.delete(p.from);render()};
   b.textContent='Download';b.onclick=()=>run([p],false);
-  s.textContent=(p.from===p.to?`Page ${p.from+1}`:`Pages ${p.from+1}–${p.to+1}`)+(p.title?' · '+p.title:'');
+  s.textContent=`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'');
   const v=document.createElement('button'),acts=document.createElement('div');
   v.textContent='Preview';v.onclick=()=>preview(list.indexOf(p));
-  acts.className='acts';acts.append(v,b);li.append(inp,acts,s);return li;
+  acts.className='acts';acts.append(v,b);const lab=document.createElement('label'),pi=document.createElement('input');
+  pi.value=ranges(p.list);pi.id='p'+p.from;
+  pi.onchange=()=>{
+   const v=readRanges(pi.value);
+   if(pi.value.trim()&&!v)return say(`Use page numbers from 1 to ${pages.length}, like 6-20, 45.`);
+   v?edits.set(p.from,v):edits.delete(p.from);say('');render();
+  };
+  lab.append('PDF pages',pi);li.append(inp,acts,s,lab);
+  p.notes.forEach(t=>li.append(Object.assign(document.createElement('small'),{className:'flag',textContent:'Continued article: '+t})));
+  return li;
  }));
  [...$('grid').children].forEach((el,i)=>{
-  const k=list.findIndex(p=>p.from===i);
+  const k=list.findIndex(p=>p.from===i),left=$('mode').value==='journal'&&pages[i].blank;
   el.setAttribute('aria-pressed',k>=0);
-  el.lastChild.textContent=k>=0?`${list[k].name} · p.${i+1}`:`p.${i+1}`;
+  el.lastChild.textContent=k>=0?`${list[k].name} · p.${i+1}`:`p.${i+1}`+(left?' · blank, left out':'');
   el.lastChild.style.overflowWrap='anywhere';
  });
 }
@@ -179,7 +254,7 @@ let pvAt=0,pvJob=0,pvObs;
 function preview(k){
  const list=parts(),p=list[k],doc=pdf,my=++pvJob;pvAt=k;say('');
  $('pvName').textContent=p.name+'.pdf';
- $('pvInfo').textContent=`File ${k+1} of ${list.length} · ${p.to-p.from+1} page${p.to>p.from?'s':''}`+(p.title?' · '+p.title:'');
+ $('pvInfo').textContent=`File ${k+1} of ${list.length} · ${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'');
  $('pvPrev').disabled=k===0;$('pvNext').disabled=k===list.length-1;
  if(!$('pv').open)$('pv').showModal();
  pvObs?.disconnect();let chain=Promise.resolve();
@@ -193,9 +268,11 @@ function preview(k){
   }).catch(()=>{});
  }),{root:$('pvPages'),rootMargin:'400px'});
  const figs=[];
- for(let i=p.from;i<=p.to;i++){
+ for(const i of p.list){
   const f=document.createElement('figure'),box=document.createElement('div'),cap=document.createElement('figcaption');
   box.className='sheet';box.dataset.n=i+1;box.style.aspectRatio='3/4';cap.textContent=`Page ${i+1} of the full PDF`;
+  if(p.extra.includes(i)){cap.className='flag';cap.textContent=`Continuation page, added from PDF page ${i+1}`}
+  else if(pages[i].cont.length){cap.className='flag';cap.textContent=`Page ${i+1} · says “continued on page ${pages[i].cont.join(', ')}”`}
   f.append(box,cap);figs.push(f);
  }
  $('pvPages').replaceChildren(...figs);$('pvPages').scrollTop=0;
@@ -220,7 +297,7 @@ function thumbs(){
  $('grid').replaceChildren(...pages.map((_,i)=>{
   const b=document.createElement('button');b.className='pg';b.dataset.i=i;
   b.append(Object.assign(document.createElement('span'),{className:'th'}),document.createElement('span'));
-  b.onclick=()=>{if(i===0)return say('Page 1 always starts the first file.');starts.has(i)?starts.delete(i):starts.set(i,pages[i].first);custom.delete(i);render()};
+  b.onclick=()=>{if(i===0)return say('Page 1 always starts the first file.');starts.has(i)?starts.delete(i):starts.set(i,pages[i].first);custom.delete(i);edits.clear();render()};
   observer.observe(b);return b;
  }));
 }
@@ -242,7 +319,7 @@ async function run(list,zip){
   for(const [k,p] of list.entries()){
    say(`Making file ${k+1} of ${list.length}…`);
    const out=await PDFLib.PDFDocument.create();
-   (await out.copyPages(src,Array.from({length:p.to-p.from+1},(_,j)=>p.from+j))).forEach(pg=>out.addPage(pg));
+   (await out.copyPages(src,p.list)).forEach(pg=>out.addPage(pg));
    const base=clean(p.name)||'file';let name=base,n=2;
    while(used.has(name.toLowerCase()))name=`${base} (${n++})`;
    used.add(name.toLowerCase());
