@@ -10,7 +10,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}
 body{background:var(--bg);color:var(--fg);font-family:var(--f);line-height:1.5}
-main{max-width:1100px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px}
+main{max-width:1600px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px}
 h1,h2{font-family:var(--h);margin:0;line-height:1.2}h1{font-size:26px}h2{font-size:16px}
 p{margin:0}.mute{color:var(--mute)}
 #drop{border:2px dashed var(--accent);border-radius:8px;padding:28px 16px;text-align:center;background:var(--card);display:grid;gap:10px;justify-items:center}
@@ -23,19 +23,20 @@ input,select{box-sizing:border-box;font:inherit;background:var(--card);color:var
 .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 .bar label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
 .bar label.check{display:flex;align-items:center;gap:6px;padding-bottom:8px}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px;align-items:start}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
 section.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;min-width:0}
-#parts{list-style:none;margin:0;padding:0;max-height:65vh;overflow:auto}
+#parts{list-style:none;margin:0;padding:0;max-height:80vh;overflow:auto}
 #parts li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 10px;padding:10px 2px;border-top:1px solid var(--line);align-items:center}
 #parts input{width:100%;font-weight:600}
 #parts small{grid-column:1/-1;color:var(--mute);overflow-wrap:anywhere}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;max-height:65vh;overflow:auto;padding:3px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--thumb,240px),100%),1fr));gap:12px;max-height:80vh;overflow:auto;padding:3px}
 .pg{padding:4px;border:2px solid var(--line);color:var(--mute);font-weight:400;font-size:12px;display:grid;gap:4px;align-content:start;min-width:0}
 .pg .th{aspect-ratio:3/4;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .pg canvas{max-width:100%;max-height:100%}
+#size{vertical-align:middle;padding:0}
 .pg[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}
-dialog{width:min(820px,calc(100% - 24px));height:90%;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+dialog{width:min(1100px,calc(100% - 16px));max-width:none;height:96%;max-height:none;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .dhead{padding:12px;background:var(--card);border-bottom:1px solid var(--line);display:grid;gap:8px}
@@ -78,7 +79,7 @@ button.del{border-color:var(--err);color:var(--err)}
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
   <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><button class="primary" id="go">Download all as ZIP</button></section>
-  <section class="box"><h2>Pages</h2><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
+  <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
 </main>
@@ -147,6 +148,7 @@ async function load(buf){
    p.big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*2).map(l=>l.text).join(' ');
    p.toc=p.lines.some(l=>l.size>=body*1.5&&/目\s*[录次錄]|\bcontents\b/i.test(l.text));
    const all=p.lines.map(l=>l.text).join(' ');
+   if((all.match(/(?:[.…·．]\s*){6,}\d+/g)||[]).length>=2)p.toc=true;
    p.cont=[...new Set([
     ...[...all.matchAll(/continue[ds]?\s+on\s+(?:page|p\.)\s*(\d+)/gi)].map(m=>+m[1]),
     ...[...all.replace(/\s+/g,'').matchAll(/[下轉转]{1,2}(?:本刊)?第?(\d+)[页頁]/g)].map(m=>+m[1])])];
@@ -347,7 +349,7 @@ function thumbs(){
  observer=new IntersectionObserver(es=>es.forEach(e=>{
   if(!e.isIntersecting)return;observer.unobserve(e.target);
   chain=chain.then(async()=>{
-   const p=await doc.getPage(+e.target.dataset.i+1),v=p.getViewport({scale:200/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
+   const p=await doc.getPage(+e.target.dataset.i+1),v=p.getViewport({scale:600/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
    c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
    e.target.firstChild.append(c);
   }).catch(()=>{});
@@ -407,6 +409,7 @@ $('sample').onclick=async()=>{
    for(let r=0;r<12;r++)p.drawText('This is example body text used to show how the splitter works.',{x:60,y:700-r*20,size:11,font})}
  load((await s.save()).buffer);
 };
+$('size').oninput=e=>$('grid').style.setProperty('--thumb',e.target.value+'px');
 $('mode').onchange=detect;$('word').oninput=detect;$('every').oninput=detect;
 $('prefix').oninput=$('start').oninput=$('addTitle').onchange=()=>{custom.clear();render()};
 $('go').onclick=()=>run(kept(),true);
