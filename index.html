@@ -6,12 +6,13 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: toolbar of settings, then parts list beside a page grid */
-:root{--bg:#f3f5f6;--card:#fff;--fg:#172126;--mute:#5b6a72;--line:#d5dde1;--accent:#0b6e75;--on:#fff;--warn:#9a4a00;--err:#b3261e;--f:"Inter",system-ui,sans-serif;--h:"Space Grotesk",system-ui,sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}
-body{background:var(--bg);color:var(--fg);font-family:var(--f);line-height:1.5}
+:root{--bg:#eaf0ff;--shade:linear-gradient(135deg,#d9f3ff 0%,#e6e4ff 45%,#fbe3f3 75%,#fff0dc 100%);--card:#fff;--fg:#1b1e38;--mute:#575d7e;--line:#d8dbf0;--accent:#4b45c6;--on:#fff;--warn:#9a4a00;--err:#b3261e;--f:"Inter",system-ui,sans-serif;--h:"Space Grotesk",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12132a;--shade:linear-gradient(135deg,#0d1b2e 0%,#1b1840 45%,#2c1535 75%,#2e1e1c 100%);--card:#1d1f3b;--fg:#ecedfb;--mute:#a7abcc;--line:#363a63;--accent:#a9a4ff;--on:#15133a;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12132a;--shade:linear-gradient(135deg,#0d1b2e 0%,#1b1840 45%,#2c1535 75%,#2e1e1c 100%);--card:#1d1f3b;--fg:#ecedfb;--mute:#a7abcc;--line:#363a63;--accent:#a9a4ff;--on:#15133a;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}
+body{min-height:100vh;background:var(--shade) fixed,var(--bg);color:var(--fg);font-family:var(--f);line-height:1.5}
+footer a{color:var(--accent)}
 main{max-width:1600px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px}
-h1,h2{font-family:var(--h);margin:0;line-height:1.2}h1{font-size:26px}h2{font-size:16px}
+h1,h2{font-family:var(--h);margin:0;line-height:1.2}h1{font-size:28px;color:var(--accent)}h2{font-size:16px}
 p{margin:0}.mute{color:var(--mute)}
 #drop{border:2px dashed var(--accent);border-radius:8px;padding:28px 16px;text-align:center;background:var(--card);display:grid;gap:10px;justify-items:center}
 #drop.over{border-style:solid}
@@ -25,7 +26,7 @@ input,select{box-sizing:border-box;font:inherit;background:var(--card);color:var
 .bar label.check{display:flex;align-items:center;gap:6px;padding-bottom:8px}
 .cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px;align-items:start}
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
-section.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;min-width:0}
+section.box{box-shadow:0 8px 24px rgba(60,50,140,.10);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;min-width:0}
 #parts{list-style:none;margin:0;padding:0;max-height:80vh;overflow:auto}
 #parts li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 10px;padding:10px 2px;border-top:1px solid var(--line);align-items:center}
 #parts input{width:100%;font-weight:600}
@@ -69,7 +70,7 @@ button.del{border-color:var(--err);color:var(--err)}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600&display=swap">
 <main>
-<header><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 7</strong></p></header>
+<header><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 8</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -87,6 +88,7 @@ button.del{border-color:var(--err);color:var(--err)}
   <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
+<footer class="mute" style="font-size:12px">Erasing uses <a href="https://mupdf.com">MuPDF</a>. This tool is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL v3 or later</a>, with no warranty. <a id="source" hidden>Source code</a></footer>
 </main>
 <dialog id="pv" aria-labelledby="pvName">
  <div class="dhead"><h2 id="pvName"></h2><p class="mute" id="pvInfo"></p>
@@ -100,7 +102,31 @@ button.del{border-color:var(--err);color:var(--err)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
 <script>
+// PDF Title Splitter. SPDX-License-Identifier: AGPL-3.0-or-later
 const $=id=>document.getElementById(id);
+const MUPDF='https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js';
+let engine;
+const mupdfLib=()=>engine??=import(MUPDF).catch(e=>{engine=null;throw new Error('The eraser engine could not load. Check the internet connection and use the GitHub or downloaded copy.')});
+if(location.hostname.endsWith('.github.io')){
+ const repo=location.pathname.split('/')[1]||location.hostname;
+ $('source').href=`https://github.com/${location.hostname.split('.')[0]}/${repo}`;$('source').hidden=false;
+}
+// Really removes text and image pixels under the boxes; the rest of the page is left as it was
+async function redact(p){
+ const mupdf=await mupdfLib(),doc=mupdf.Document.openDocument(bytes.slice(0),'application/pdf'),P=mupdf.PDFPage;
+ for(const i of p.list){
+  const boxes=erased.get(p.from+':'+i);
+  if(!boxes?.length)continue;
+  const page=doc.loadPage(i),[x0,y0,x1,y1]=page.getBounds(),w=x1-x0,h=y1-y0;
+  for(const a of page.getAnnotations())if(a.getType()==='Redact')page.deleteAnnotation(a);
+  for(const [x,y,bw,bh] of boxes)page.createAnnotation('Redact').setRect([x0+x*w,y0+y*h,x0+(x+bw)*w,y0+(y+bh)*h]);
+  page.applyRedactions(false,P.REDACT_IMAGE_PIXELS,P.REDACT_LINE_ART_REMOVE_IF_COVERED,P.REDACT_TEXT_REMOVE);
+  page.update();
+ }
+ const buf=doc.saveToBuffer('garbage=3,compress'),data=buf.asUint8Array().slice();
+ buf.destroy();doc.destroy();
+ return data;
+}
 let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),erased=new Map(),warned='',offset=0,job=0,observer,dl=null;
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const say=t=>$('msg').textContent=$('pvMsg').textContent=t;
@@ -422,30 +448,27 @@ async function run(list,zip){
  if(open_.length&&warned!==key){warned=key;return say(`Error: continued pages are not merged in ${open_.map(p=>p.name).join(', ')}. Merge them first, or press download again to continue anyway.`)}
  $('go').disabled=true;
  try{
-  const load_=()=>PDFLib.PDFDocument.load(bytes.slice(0)),shared=await load_(),z=new JSZip(),used=new Set();
+  const shared=await PDFLib.PDFDocument.load(bytes.slice(0)),z=new JSZip(),used=new Set();
   for(const [k,p] of list.entries()){
    say(`Making file ${k+1} of ${list.length}…`);
    const out=await PDFLib.PDFDocument.create(),wipe=boxCount(p)>0;
    let src=shared;
    if(wipe){
-    // links and thumbnails can drag the original page into the new file, so drop them
-    src=await load_();
+    say(`Erasing in ${p.name}…`);
+    src=await PDFLib.PDFDocument.load(await redact(p));
+    // links and thumbnails can drag an original page into the new file, so drop them
     for(const pg of src.getPages())for(const key of ['Annots','B','Thumb','AA'])pg.node.delete(PDFLib.PDFName.of(key));
    }
-   const clear=p.list.filter(i=>!erased.get(p.from+':'+i)?.length);
-   const copies=await out.copyPages(src,clear);
-   for(const i of p.list){
-    const boxes=erased.get(p.from+':'+i);
-    if(!boxes?.length){out.addPage(copies[clear.indexOf(i)]);continue}
-    const pg=await pdf.getPage(i+1),one=pg.getViewport({scale:1}),v=pg.getViewport({scale:Math.min(200/72,4000/Math.max(one.width,one.height))});
-    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
-    const x=c.getContext('2d');
-    await pg.render({canvasContext:x,viewport:v,intent:'print'}).promise;
-    x.fillStyle='#fff';
-    for(const [bx,by,bw,bh] of boxes)x.fillRect(Math.floor(bx*c.width),Math.floor(by*c.height),Math.ceil(bw*c.width)+1,Math.ceil(bh*c.height)+1);
-    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
-    const img=await out.embedJpg(await blob.arrayBuffer());
-    out.addPage([one.width,one.height]).drawImage(img,{x:0,y:0,width:one.width,height:one.height});
+   const copies=await out.copyPages(src,p.list);
+   for(const [n,i] of p.list.entries()){
+    const page=out.addPage(copies[n]),boxes=erased.get(p.from+':'+i);
+    if(!boxes?.length)continue;
+    // white fill so the result matches the preview, including drawings only partly inside a box
+    const vp=(await pdf.getPage(i+1)).getViewport({scale:1});
+    for(const [x,y,w,h] of boxes){
+     const a=vp.convertToPdfPoint(x*vp.width,y*vp.height),b=vp.convertToPdfPoint((x+w)*vp.width,(y+h)*vp.height);
+     page.drawRectangle({x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),width:Math.abs(a[0]-b[0]),height:Math.abs(a[1]-b[1]),color:PDFLib.rgb(1,1,1)});
+    }
    }
    const base=clean(p.name)||'file';let name=base,n=2;
    while(used.has(name.toLowerCase()))name=`${base} (${n++})`;
