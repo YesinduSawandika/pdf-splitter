@@ -73,7 +73,7 @@ input,select{text-align:center;text-align-last:center}
 #msg{color:var(--warn);min-height:1.5em}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 12</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 13</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -91,7 +91,7 @@ input,select{text-align:center;text-align-last:center}
   <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
-<footer class="mute" style="font-size:12px">Erasing uses <a href="https://mupdf.com">MuPDF</a>. This tool is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL v3 or later</a>, with no warranty. <a id="source" hidden>Source code</a></footer>
+<footer class="mute" style="font-size:12px">Erasing uses <a href="https://mupdf.com">MuPDF</a>. This tool is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL v3 or later</a>, with no warranty.</footer>
 </main>
 <dialog id="pv" aria-labelledby="pvName">
  <div class="dhead"><h2 id="pvName"></h2><p class="mute" id="pvInfo"></p>
@@ -180,10 +180,6 @@ const $=id=>document.getElementById(id);
 const MUPDF='https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js';
 let engine;
 const mupdfLib=()=>engine??=import(MUPDF).catch(e=>{engine=null;throw new Error('The eraser engine could not load. Check the internet connection and use the GitHub or downloaded copy.')});
-if(location.hostname.endsWith('.github.io')){
- const repo=location.pathname.split('/')[1]||location.hostname;
- $('source').href=`https://github.com/${location.hostname.split('.')[0]}/${repo}`;$('source').hidden=false;
-}
 // Really removes text and image pixels under the boxes; the rest of the page is left as it was
 async function redact(p){
  const mupdf=await mupdfLib(),doc=mupdf.Document.openDocument(bytes.slice(0),'application/pdf'),P=mupdf.PDFPage;
