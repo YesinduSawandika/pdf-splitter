@@ -27,9 +27,6 @@ input,select{box-sizing:border-box;font:inherit;background:var(--card);color:var
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
 section.box{box-shadow:0 8px 24px rgba(60,50,140,.10);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;min-width:0}
 #parts{list-style:none;margin:0;padding:0;max-height:80vh;overflow:auto}
-#parts li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 10px;padding:10px 2px;border-top:1px solid var(--line);align-items:center}
-#parts input{width:100%;font-weight:600}
-#parts small{grid-column:1/-1;color:var(--mute);overflow-wrap:anywhere}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--thumb,240px),100%),1fr));gap:12px;max-height:80vh;overflow:auto;padding:3px}
 .pg{padding:4px;border:2px solid var(--line);color:var(--mute);font-weight:400;font-size:12px;display:grid;gap:4px;align-content:start;min-width:0}
 .pg .th{aspect-ratio:3/4;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -46,18 +43,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #pvPages .sheet{width:100%;background:#fff}
 #pvPages canvas{display:block;width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
-#parts li .acts{flex-wrap:wrap}
-#parts li label{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
-#parts li label input{font-weight:400}
-#parts .flag{color:var(--warn);font-weight:600}
 #pvPages .flag{color:var(--warn);font-weight:700;font-size:13px}
 #issues{border:2px solid var(--err);border-radius:8px;background:var(--card);padding:12px;margin-bottom:16px;display:grid;gap:8px}
 #issues h2{color:var(--err)}
 #issues div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
 #issues span{flex:1 1 280px;min-width:0}
 #issues .all{border:0;padding:0}
-#parts li.gone{opacity:.65}
-#parts li.gone strong{text-decoration:line-through}
 button.del{border-color:var(--err);color:var(--err)}
 #check{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 #pvPages .sheet{position:relative}
@@ -67,13 +58,32 @@ button.del{border-color:var(--err);color:var(--err)}
 #pvErase[aria-pressed="true"]{background:var(--err);border-color:var(--err);color:#fff}
 main,dialog{text-align:center}
 input,select{text-align:center;text-align-last:center}
-.bar,.acts,#parts li .acts,#issues div{justify-content:center}
+.bar,.acts,#issues div{justify-content:center}
 .bar label{justify-items:center}
 #issues span{flex-basis:100%}
 #msg{color:var(--warn);min-height:1.5em}
+#parts li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 4px 10px 0}
+#parts li:hover{border-color:var(--accent)}
+#parts .name{width:100%;font-weight:700;font-size:16px;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card));border-color:transparent;border-radius:8px;padding:8px 4px}
+#parts li.long .name{grid-column:1/-1;font-size:14px;text-align:left;padding-inline:10px}
+#parts li.long .title{grid-column:1/-1}
+#parts .title{font-weight:600;line-height:1.35;overflow-wrap:anywhere;min-width:0}
+#parts .row{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#parts .row label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+#parts .row label input{width:104px;padding:4px 6px;font-size:13px}
+#parts .count{font-size:12px;color:var(--mute)}
+#parts .acts{margin-left:auto;gap:6px}
+#parts button{padding:4px 12px;font-size:13px}
+#parts button.del{border-color:transparent;padding-inline:8px}
+#parts button.del:hover{border-color:var(--err)}
+#parts .flag{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--err)}
+#parts li.gone{opacity:.65;grid-template-columns:minmax(0,1fr) auto}
+#parts li.gone strong{text-decoration:line-through}
+#parts li.gone small{display:none}
+#parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 13</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 14</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -379,7 +389,8 @@ function render(){
    li.append(el('strong',{textContent:`Deleted: pages ${ranges(p.list)}`}),el('small',{textContent:p.title}),acts);
    return li;
   }
-  const inp=el('input',{value:p.name,id:'n'+p.from});inp.setAttribute('aria-label','File name');
+  const inp=el('input',{value:p.name,id:'n'+p.from,className:'name',title:'Click to rename'});
+  if(p.name.length>6)li.className='long';inp.setAttribute('aria-label','File name');
   inp.onchange=()=>{inp.value.trim()?custom.set(p.from,inp.value):custom.delete(p.from);render()};
   const lab=el('label',{}),pi=el('input',{value:ranges(p.list),id:'p'+p.from});
   pi.onchange=()=>{
@@ -388,11 +399,13 @@ function render(){
    v?edits.set(p.from,v):edits.delete(p.from);say('');render();
   };
   pi.oninput=()=>pi.setCustomValidity('');
-  lab.append('Edit pages',pi);
+  lab.append('Pages',pi);
   const acts=el('div',{className:'acts'});
   acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{removed.add(p.from);say('');render()},'del'));
   if(edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
-  li.append(inp,el('small',{textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'')+(boxCount(p)?` · ${boxCount(p)} area${boxCount(p)>1?'s':''} erased`:'')}),lab,acts);
+  const row=el('div',{className:'row'}),erasedN=boxCount(p);
+  row.append(lab,el('span',{className:'count',textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(erasedN?` · ${erasedN} erased`:'')}),acts);
+  li.append(inp,el('div',{className:'title',textContent:p.title||'Untitled'}),row);
   if(p.issues.length)li.append(el('small',{className:'flag',textContent:'Error: continued page needs merge (see the list at the top).'}));
   return li;
  }));
