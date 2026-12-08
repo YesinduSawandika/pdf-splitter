@@ -6,9 +6,9 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: toolbar of settings, then parts list beside a page grid */
-:root{--bg:#f3f5f6;--card:#fff;--fg:#172126;--mute:#5b6a72;--line:#d5dde1;--accent:#0b6e75;--on:#fff;--warn:#9a4a00;--f:"Inter",system-ui,sans-serif;--h:"Space Grotesk",system-ui,sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;color-scheme:dark}
+:root{--bg:#f3f5f6;--card:#fff;--fg:#172126;--mute:#5b6a72;--line:#d5dde1;--accent:#0b6e75;--on:#fff;--warn:#9a4a00;--err:#b3261e;--f:"Inter",system-ui,sans-serif;--h:"Space Grotesk",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#11181b;--card:#192327;--fg:#e6edef;--mute:#95a6ae;--line:#2e3c42;--accent:#4fc1c8;--on:#08191b;--warn:#ffb266;--err:#ff8a80;color-scheme:dark}
 body{background:var(--bg);color:var(--fg);font-family:var(--f);line-height:1.5}
 main{max-width:1100px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px}
 h1,h2{font-family:var(--h);margin:0;line-height:1.2}h1{font-size:26px}h2{font-size:16px}
@@ -19,7 +19,7 @@ button,.btn{font:inherit;font-weight:600;border:1px solid var(--accent);backgrou
 button.primary,.btn{background:var(--accent);color:var(--on)}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-input,select{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:100%}
+input,select{box-sizing:border-box;font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:100%}
 .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 .bar label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
 .bar label.check{display:flex;align-items:center;gap:6px;padding-bottom:8px}
@@ -27,7 +27,7 @@ input,select{font:inherit;background:var(--card);color:var(--fg);border:1px soli
 @media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
 section.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;min-width:0}
 #parts{list-style:none;margin:0;padding:0;max-height:65vh;overflow:auto}
-#parts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 2px;border-top:1px solid var(--line);align-items:center}
+#parts li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 10px;padding:10px 2px;border-top:1px solid var(--line);align-items:center}
 #parts input{width:100%;font-weight:600}
 #parts small{grid-column:1/-1;color:var(--mute);overflow-wrap:anywhere}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;max-height:65vh;overflow:auto;padding:3px}
@@ -45,11 +45,20 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #pvPages .sheet{width:100%;background:#fff}
 #pvPages canvas{display:block;width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
-#parts li .acts{flex-wrap:nowrap}
+#parts li .acts{flex-wrap:wrap}
 #parts li label{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
 #parts li label input{font-weight:400}
 #parts .flag{color:var(--warn);font-weight:600}
 #pvPages .flag{color:var(--warn);font-weight:700;font-size:13px}
+#issues{border:2px solid var(--err);border-radius:8px;background:var(--card);padding:12px;margin-bottom:16px;display:grid;gap:8px}
+#issues h2{color:var(--err)}
+#issues div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+#issues span{flex:1 1 280px;min-width:0}
+#issues .all{border:0;padding:0}
+#parts li.gone{opacity:.65}
+#parts li.gone strong{text-decoration:line-through}
+button.del{border-color:var(--err);color:var(--err)}
+#check{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 #msg{color:var(--warn);min-height:1.5em}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600&display=swap">
@@ -66,8 +75,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <label>Start number<input id="start" type="number" min="0" value="1" style="width:100px"></label>
   <label class="check"><input type="checkbox" id="addTitle">Add title to file name</label>
  </div>
+ <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
-  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><button class="primary" id="go">Download all as ZIP</button></section>
+  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><button class="primary" id="go">Download all as ZIP</button></section>
   <section class="box"><h2>Pages</h2><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
@@ -85,7 +95,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <script>
 const $=id=>document.getElementById(id);
-let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),offset=0,job=0,observer,dl=null;
+let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),warned='',offset=0,job=0,observer,dl=null;
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const say=t=>$('msg').textContent=$('pvMsg').textContent=t;
 const clean=s=>s.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80).replace(/[. ]+$/,'');
@@ -155,7 +165,7 @@ async function load(buf){
 function detect(){
  const m=$('mode').value;
  $('wordL').hidden=m!=='word';$('everyL').hidden=m!=='every';
- starts=new Map();custom.clear();edits.clear();
+ starts=new Map();custom.clear();edits.clear();removed.clear();warned='';
  if(m==='journal')journal();
  if(m==='marks')marks.forEach(([i,t])=>{if(!starts.has(i))starts.set(i,t)});
  let prev='';
@@ -203,58 +213,106 @@ function readRanges(text){
  return out;
 }
 function parts(){
- const s=[...starts.keys()].sort((a,b)=>a-b),pre=$('prefix').value,n=+$('start').value||0,skip=$('mode').value==='journal';
+ const s=[...starts.keys()].sort((a,b)=>a-b),pre=$('prefix').value,skip=$('mode').value==='journal';
+ let n=+$('start').value||0;
  return s.map((from,k)=>{
-  const title=starts.get(from)||'';
-  let auto=pre+(n+k);if($('addTitle').checked&&clean(title))auto+=' - '+clean(title);
-  const end=s[k+1]??pages.length,own=[],extra=[],notes=[];
+  const title=starts.get(from)||'',gone=removed.has(from);
+  let auto='';
+  if(!gone){auto=pre+(n++);if($('addTitle').checked&&clean(title))auto+=' - '+clean(title)}
+  const end=s[k+1]??pages.length,own=[],issues=[];
   for(let i=from;i<end;i++)if(!(skip&&pages[i].blank))own.push(i);
-  for(const i of own)for(const num of pages[i].cont){
-   const t=num+offset-1;
-   if(t<0||t>=pages.length){notes.push(`Page ${i+1} says “continued on page ${num}”, but that page was not found.`);continue}
-   if(!own.includes(t)&&!extra.includes(t))extra.push(t);
-   notes.push(`Page ${i+1} says “continued on page ${num}” (PDF page ${t+1}).`);
+  const list=edits.get(from)??own;
+  for(const i of list)for(const num of pages[i].cont){
+   const t=num+offset-1,found=t>=0&&t<pages.length;
+   if(!found||!list.includes(t))issues.push({at:i,num,t:found?t:null});
   }
-  const list=edits.get(from)??[...own,...extra];
-  return{from,list,extra,notes,title,name:custom.get(from)??auto};
+  return{from,end,list,issues,title,gone,name:gone?'':custom.get(from)??auto};
  });
+}
+const kept=()=>parts().filter(p=>!p.gone);
+const extraOf=p=>p.list.filter(i=>(i<p.from||i>=p.end)&&p.list.some(j=>pages[j].cont.includes(i+1-offset)));
+function merge(p){
+ const add=p.issues.filter(x=>x.t!==null).map(x=>x.t);
+ edits.set(p.from,[...new Set([...p.list,...add])]);
+}
+function showIssues(list){
+ const bad=list.filter(p=>p.issues.length),box=$('issues');
+ box.hidden=!bad.length;
+ if(!bad.length)return box.replaceChildren();
+ const total=bad.reduce((n,p)=>n+p.issues.length,0);
+ const h=document.createElement('h2');h.textContent=`Error: ${total} continued page${total>1?'s':''} not merged`;
+ const rows=[h];
+ for(const p of bad)for(const x of p.issues){
+  const row=document.createElement('div'),t=document.createElement('span');
+  t.textContent=`${p.name}: PDF page ${x.at+1} says “continued on page ${x.num}”. `+(x.t===null?'That page was not found. Type the correct page in this file’s page box.':`Need to merge PDF page ${x.t+1}.`);
+  row.append(t);
+  if(x.t!==null){
+   const v=document.createElement('button'),m=document.createElement('button');
+   v.textContent='Preview page';v.onclick=()=>preview(0,{name:`PDF page ${x.t+1}`,title:`Continuation for ${p.name}`,list:[x.t],single:true});
+   m.textContent=`Merge into ${p.name}`;m.className='primary';
+   m.onclick=()=>{edits.set(p.from,[...new Set([...p.list,x.t])]);say('');render()};
+   row.append(v,m);
+  }
+  rows.push(row);
+ }
+ if(bad.some(p=>p.issues.some(x=>x.t!==null))){
+  const all=document.createElement('button');all.textContent='Merge all';all.className='primary';
+  all.onclick=()=>{bad.forEach(merge);say('');render()};
+  const w=document.createElement('div');w.className='all';w.append(all);rows.push(w);
+ }
+ box.replaceChildren(...rows);
 }
 
 function render(){
- const list=parts();
- $('count').textContent=`${list.length} file${list.length>1?'s':''} from ${pages.length} pages`;
- $('parts').replaceChildren(...list.map(p=>{
-  const li=document.createElement('li'),inp=document.createElement('input'),b=document.createElement('button'),s=document.createElement('small');
-  inp.value=p.name;inp.id='n'+p.from;inp.setAttribute('aria-label','File name');
+ const all=parts(),list=all.filter(p=>!p.gone);
+ $('count').textContent=`${list.length} file${list.length===1?'':'s'} from ${pages.length} pages`+(all.length>list.length?` · ${all.length-list.length} deleted`:'');
+ $('go').disabled=!list.length;
+ const btn=(text,fn,cls)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(cls)b.className=cls;return b};
+ const el=(tag,props)=>Object.assign(document.createElement(tag),props);
+ $('parts').replaceChildren(...all.map(p=>{
+  const li=el('li',{});
+  if(p.gone){
+   li.className='gone';
+   const acts=el('div',{className:'acts'});acts.append(btn('Restore',()=>{removed.delete(p.from);render()}));
+   li.append(el('strong',{textContent:`Deleted: pages ${ranges(p.list)}`}),el('small',{textContent:p.title}),acts);
+   return li;
+  }
+  const inp=el('input',{value:p.name,id:'n'+p.from});inp.setAttribute('aria-label','File name');
   inp.onchange=()=>{inp.value.trim()?custom.set(p.from,inp.value):custom.delete(p.from);render()};
-  b.textContent='Download';b.onclick=()=>run([p],false);
-  s.textContent=`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'');
-  const v=document.createElement('button'),acts=document.createElement('div');
-  v.textContent='Preview';v.onclick=()=>preview(list.indexOf(p));
-  acts.className='acts';acts.append(v,b);const lab=document.createElement('label'),pi=document.createElement('input');
-  pi.value=ranges(p.list);pi.id='p'+p.from;
+  const lab=el('label',{}),pi=el('input',{value:ranges(p.list),id:'p'+p.from});
   pi.onchange=()=>{
    const v=readRanges(pi.value);
-   if(pi.value.trim()&&!v)return say(`Use page numbers from 1 to ${pages.length}, like 6-20, 45.`);
+   if(pi.value.trim()&&!v){pi.setCustomValidity(`Use page numbers from 1 to ${pages.length}, like 6-20, 45.`);pi.reportValidity();return}
    v?edits.set(p.from,v):edits.delete(p.from);say('');render();
   };
-  lab.append('PDF pages',pi);li.append(inp,acts,s,lab);
-  p.notes.forEach(t=>li.append(Object.assign(document.createElement('small'),{className:'flag',textContent:'Continued article: '+t})));
+  pi.oninput=()=>pi.setCustomValidity('');
+  lab.append('Edit pages',pi);
+  const acts=el('div',{className:'acts'});
+  acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{removed.add(p.from);say('');render()},'del'));
+  if(edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
+  li.append(inp,el('small',{textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'')}),lab,acts);
+  if(p.issues.length)li.append(el('small',{className:'flag',textContent:'Error: continued page needs merge (see the list at the top).'}));
   return li;
  }));
+ showIssues(list);
+ const uses=pages.map((_,i)=>list.filter(p=>p.list.includes(i)).length);
+ const skip=$('mode').value==='journal';
+ const missing=uses.map((n,i)=>!n&&!(skip&&pages[i].blank)?i:-1).filter(i=>i>=0),twice=uses.map((n,i)=>n>1?i:-1).filter(i=>i>=0);
+ $('check').textContent=`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`;
  [...$('grid').children].forEach((el,i)=>{
-  const k=list.findIndex(p=>p.from===i),left=$('mode').value==='journal'&&pages[i].blank;
+  const k=all.findIndex(p=>p.from===i),left=$('mode').value==='journal'&&pages[i].blank;
   el.setAttribute('aria-pressed',k>=0);
-  el.lastChild.textContent=k>=0?`${list[k].name} · p.${i+1}`:`p.${i+1}`+(left?' · blank, left out':'');
+  el.lastChild.textContent=k>=0?`${all[k].gone?'Deleted':all[k].name} · p.${i+1}`:`p.${i+1}`+(left?' · blank, left out':'');
   el.lastChild.style.overflowWrap='anywhere';
  });
 }
 
 let pvAt=0,pvJob=0,pvObs;
-function preview(k){
- const list=parts(),p=list[k],doc=pdf,my=++pvJob;pvAt=k;say('');
- $('pvName').textContent=p.name+'.pdf';
- $('pvInfo').textContent=`File ${k+1} of ${list.length} · ${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'');
+function preview(k,one){
+ const list=one?[one]:kept(),p=list[k],doc=pdf,my=++pvJob;pvAt=k;say('');
+ $('pvName').textContent=one?p.name:p.name+'.pdf';
+ $('pvDl').hidden=$('pvPrev').hidden=$('pvNext').hidden=!!one;
+ $('pvInfo').textContent=(one?'':`File ${k+1} of ${list.length} · `)+`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'');
  $('pvPrev').disabled=k===0;$('pvNext').disabled=k===list.length-1;
  if(!$('pv').open)$('pv').showModal();
  pvObs?.disconnect();let chain=Promise.resolve();
@@ -267,11 +325,11 @@ function preview(k){
    e.target.style.aspectRatio='auto';e.target.append(c);
   }).catch(()=>{});
  }),{root:$('pvPages'),rootMargin:'400px'});
- const figs=[];
+ const figs=[],extra=one?[]:extraOf(p);
  for(const i of p.list){
   const f=document.createElement('figure'),box=document.createElement('div'),cap=document.createElement('figcaption');
   box.className='sheet';box.dataset.n=i+1;box.style.aspectRatio='3/4';cap.textContent=`Page ${i+1} of the full PDF`;
-  if(p.extra.includes(i)){cap.className='flag';cap.textContent=`Continuation page, added from PDF page ${i+1}`}
+  if(extra.includes(i)){cap.className='flag';cap.textContent=`Continuation page, added from PDF page ${i+1}`}
   else if(pages[i].cont.length){cap.className='flag';cap.textContent=`Page ${i+1} · says “continued on page ${pages[i].cont.join(', ')}”`}
   f.append(box,cap);figs.push(f);
  }
@@ -281,7 +339,7 @@ function preview(k){
 $('pvPrev').onclick=()=>preview(pvAt-1);
 $('pvNext').onclick=()=>preview(pvAt+1);
 $('pvClose').onclick=()=>$('pv').close();
-$('pvDl').onclick=()=>run([parts()[pvAt]],false);
+$('pvDl').onclick=()=>run([kept()[pvAt]],false);
 
 function thumbs(){
  observer?.disconnect();
@@ -297,7 +355,9 @@ function thumbs(){
  $('grid').replaceChildren(...pages.map((_,i)=>{
   const b=document.createElement('button');b.className='pg';b.dataset.i=i;
   b.append(Object.assign(document.createElement('span'),{className:'th'}),document.createElement('span'));
-  b.onclick=()=>{if(i===0)return say('Page 1 always starts the first file.');starts.has(i)?starts.delete(i):starts.set(i,pages[i].first);custom.delete(i);edits.clear();render()};
+  b.onclick=()=>{if(i===0)return say('Page 1 always starts the first file.');const prev=Math.max(...[...starts.keys()].filter(k=>k<i));
+   starts.has(i)?starts.delete(i):starts.set(i,pages[i].first);
+   for(const k of [i,prev]){edits.delete(k);removed.delete(k)}custom.delete(i);render()};
   observer.observe(b);return b;
  }));
 }
@@ -313,6 +373,8 @@ async function save(name,data,type){
 }
 
 async function run(list,zip){
+ const open_=list.filter(p=>p.issues.length),key=open_.map(p=>p.name).join()+zip;
+ if(open_.length&&warned!==key){warned=key;return say(`Error: continued pages are not merged in ${open_.map(p=>p.name).join(', ')}. Merge them first, or press download again to continue anyway.`)}
  $('go').disabled=true;
  try{
   const src=await PDFLib.PDFDocument.load(bytes.slice(0)),z=new JSZip(),used=new Set();
@@ -347,5 +409,5 @@ $('sample').onclick=async()=>{
 };
 $('mode').onchange=detect;$('word').oninput=detect;$('every').oninput=detect;
 $('prefix').oninput=$('start').oninput=$('addTitle').onchange=()=>{custom.clear();render()};
-$('go').onclick=()=>run(parts(),true);
+$('go').onclick=()=>run(kept(),true);
 </script>
