@@ -65,10 +65,15 @@ button.del{border-color:var(--err);color:var(--err)}
 .box-x{position:absolute;background:#fff;outline:2px dashed #b3261e}
 .box-x button{position:absolute;top:2px;right:2px;padding:0 7px;background:#b3261e;border-color:#b3261e;color:#fff;font-size:12px}
 #pvErase[aria-pressed="true"]{background:var(--err);border-color:var(--err);color:#fff}
+main,dialog{text-align:center}
+input,select{text-align:center;text-align-last:center}
+.bar,.acts,#parts li .acts,#issues div{justify-content:center}
+.bar label{justify-items:center}
+#issues span{flex-basis:100%}
 #msg{color:var(--warn);min-height:1.5em}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 11</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 12</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
