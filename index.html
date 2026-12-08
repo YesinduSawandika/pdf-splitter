@@ -60,11 +60,16 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #parts li.gone strong{text-decoration:line-through}
 button.del{border-color:var(--err);color:var(--err)}
 #check{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+#pvPages .sheet{position:relative}
+#pvPages.erasing .sheet{cursor:crosshair;touch-action:none;user-select:none}
+.box-x{position:absolute;background:#fff;outline:2px dashed #b3261e}
+.box-x button{position:absolute;top:2px;right:2px;padding:0 7px;background:#b3261e;border-color:#b3261e;color:#fff;font-size:12px}
+#pvErase[aria-pressed="true"]{background:var(--err);border-color:var(--err);color:#fff}
 #msg{color:var(--warn);min-height:1.5em}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600&display=swap">
 <main>
-<header><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 6</strong></p></header>
+<header><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 7</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -85,7 +90,7 @@ button.del{border-color:var(--err);color:var(--err)}
 </main>
 <dialog id="pv" aria-labelledby="pvName">
  <div class="dhead"><h2 id="pvName"></h2><p class="mute" id="pvInfo"></p>
-  <div class="acts"><button id="pvPrev">Previous file</button><button id="pvNext">Next file</button><button class="primary" id="pvDl">Download this file</button><button id="pvClose">Close</button></div>
+  <div class="acts"><button id="pvErase" class="del" aria-pressed="false">Erase area</button><button id="pvPrev">Previous file</button><button id="pvNext">Next file</button><button class="primary" id="pvDl">Download this file</button><button id="pvClose">Close</button></div>
   <p role="status" id="pvMsg" class="mute"></p></div>
  <div id="pvPages"></div>
 </dialog>
@@ -96,7 +101,7 @@ button.del{border-color:var(--err);color:var(--err)}
 
 <script>
 const $=id=>document.getElementById(id);
-let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),warned='',offset=0,job=0,observer,dl=null;
+let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),erased=new Map(),warned='',offset=0,job=0,observer,dl=null;
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const say=t=>$('msg').textContent=$('pvMsg').textContent=t;
 const clean=s=>s.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80).replace(/[. ]+$/,'');
@@ -104,7 +109,7 @@ const clean=s=>s.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim
 async function load(buf){
  const my=++job;say('Reading PDF…');$('work').hidden=true;
  try{
-  const doc=await pdfjsLib.getDocument({data:buf.slice(0)}).promise;
+  const doc=await pdfjsLib.getDocument({data:buf.slice(0),cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',cMapPacked:true,standardFontDataUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/'}).promise;
   const info=[],sizes={};
   for(let i=1;i<=doc.numPages;i++){
    const p=await doc.getPage(i),vp=p.getViewport({scale:1}),tc=await p.getTextContent(),lines=[];
@@ -167,7 +172,7 @@ async function load(buf){
 function detect(){
  const m=$('mode').value;
  $('wordL').hidden=m!=='word';$('everyL').hidden=m!=='every';
- starts=new Map();custom.clear();edits.clear();removed.clear();warned='';
+ starts=new Map();custom.clear();edits.clear();removed.clear();erased.clear();warned='';
  if(m==='journal')journal();
  if(m==='marks')marks.forEach(([i,t])=>{if(!starts.has(i))starts.set(i,t)});
  let prev='';
@@ -292,7 +297,7 @@ function render(){
   const acts=el('div',{className:'acts'});
   acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{removed.add(p.from);say('');render()},'del'));
   if(edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
-  li.append(inp,el('small',{textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'')}),lab,acts);
+  li.append(inp,el('small',{textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'')+(boxCount(p)?` · ${boxCount(p)} area${boxCount(p)>1?'s':''} erased`:'')}),lab,acts);
   if(p.issues.length)li.append(el('small',{className:'flag',textContent:'Error: continued page needs merge (see the list at the top).'}));
   return li;
  }));
@@ -309,11 +314,48 @@ function render(){
  });
 }
 
+const boxCount=p=>p.list.reduce((n,i)=>n+(erased.get(p.from+':'+i)?.length||0),0);
+function eraser(sheet,key){
+ const draw=()=>{
+  sheet.querySelectorAll('.box-x').forEach(e=>e.remove());
+  (erased.get(key)||[]).forEach((r,n)=>{
+   const d=document.createElement('div'),x=document.createElement('button');
+   d.className='box-x';place(d,r);x.textContent='Undo';
+   x.onpointerdown=e=>e.stopPropagation();
+   x.onclick=()=>{erased.get(key).splice(n,1);draw();render()};
+   d.append(x);sheet.append(d);
+  });
+ };
+ const place=(d,[x,y,w,h])=>Object.assign(d.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
+ sheet.onpointerdown=e=>{
+  if(!$('pvPages').classList.contains('erasing')||e.button||!sheet.querySelector('canvas'))return;
+  e.preventDefault();sheet.setPointerCapture(e.pointerId);
+  const at=v=>{const b=sheet.getBoundingClientRect(),f=n=>Math.min(1,Math.max(0,n));return[f((v.clientX-b.left)/b.width),f((v.clientY-b.top)/b.height)]};
+  const a=at(e),d=document.createElement('div');d.className='box-x';sheet.append(d);
+  let r=[...a,0,0];place(d,r);
+  sheet.onpointermove=v=>{const b=at(v);r=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1])];place(d,r)};
+  sheet.onpointerup=sheet.onpointercancel=v=>{
+   sheet.onpointermove=sheet.onpointerup=sheet.onpointercancel=null;
+   if(v.type==='pointerup'&&r[2]>.01&&r[3]>.005)erased.set(key,[...(erased.get(key)||[]),r]);
+   draw();render();
+  };
+ };
+ draw();
+}
+function setErase(on){
+ $('pvPages').classList.toggle('erasing',on);$('pvErase').setAttribute('aria-pressed',on);
+ $('pvErase').textContent=on?'Finish erasing':'Erase area';
+}
+$('pvErase').onclick=()=>{
+ const on=$('pvErase').getAttribute('aria-pressed')!=='true';setErase(on);
+ say(on?'Drag a box over the part to remove. It is removed from this file only.':'');
+};
 let pvAt=0,pvJob=0,pvObs;
 function preview(k,one){
  const list=one?[one]:kept(),p=list[k],doc=pdf,my=++pvJob;pvAt=k;say('');
  $('pvName').textContent=one?p.name:p.name+'.pdf';
- $('pvDl').hidden=$('pvPrev').hidden=$('pvNext').hidden=!!one;
+ $('pvDl').hidden=$('pvPrev').hidden=$('pvNext').hidden=$('pvErase').hidden=!!one;
+ setErase(false);
  $('pvInfo').textContent=(one?'':`File ${k+1} of ${list.length} · `)+`${p.list.length} page${p.list.length>1?'s':''}`+(p.title?' · '+p.title:'');
  $('pvPrev').disabled=k===0;$('pvNext').disabled=k===list.length-1;
  if(!$('pv').open)$('pv').showModal();
@@ -333,6 +375,7 @@ function preview(k,one){
   box.className='sheet';box.dataset.n=i+1;box.style.aspectRatio='3/4';cap.textContent=`Page ${i+1} of the full PDF`;
   if(extra.includes(i)){cap.className='flag';cap.textContent=`Continuation page, added from PDF page ${i+1}`}
   else if(pages[i].cont.length){cap.className='flag';cap.textContent=`Page ${i+1} · says “continued on page ${pages[i].cont.join(', ')}”`}
+  if(!one)eraser(box,p.from+':'+i);
   f.append(box,cap);figs.push(f);
  }
  $('pvPages').replaceChildren(...figs);$('pvPages').scrollTop=0;
@@ -359,7 +402,7 @@ function thumbs(){
   b.append(Object.assign(document.createElement('span'),{className:'th'}),document.createElement('span'));
   b.onclick=()=>{if(i===0)return say('Page 1 always starts the first file.');const prev=Math.max(...[...starts.keys()].filter(k=>k<i));
    starts.has(i)?starts.delete(i):starts.set(i,pages[i].first);
-   for(const k of [i,prev]){edits.delete(k);removed.delete(k)}custom.delete(i);render()};
+   for(const k of [i,prev]){edits.delete(k);removed.delete(k);for(const e of erased.keys())if(e.startsWith(k+':'))erased.delete(e)}custom.delete(i);render()};
   observer.observe(b);return b;
  }));
 }
@@ -379,11 +422,31 @@ async function run(list,zip){
  if(open_.length&&warned!==key){warned=key;return say(`Error: continued pages are not merged in ${open_.map(p=>p.name).join(', ')}. Merge them first, or press download again to continue anyway.`)}
  $('go').disabled=true;
  try{
-  const src=await PDFLib.PDFDocument.load(bytes.slice(0)),z=new JSZip(),used=new Set();
+  const load_=()=>PDFLib.PDFDocument.load(bytes.slice(0)),shared=await load_(),z=new JSZip(),used=new Set();
   for(const [k,p] of list.entries()){
    say(`Making file ${k+1} of ${list.length}…`);
-   const out=await PDFLib.PDFDocument.create();
-   (await out.copyPages(src,p.list)).forEach(pg=>out.addPage(pg));
+   const out=await PDFLib.PDFDocument.create(),wipe=boxCount(p)>0;
+   let src=shared;
+   if(wipe){
+    // links and thumbnails can drag the original page into the new file, so drop them
+    src=await load_();
+    for(const pg of src.getPages())for(const key of ['Annots','B','Thumb','AA'])pg.node.delete(PDFLib.PDFName.of(key));
+   }
+   const clear=p.list.filter(i=>!erased.get(p.from+':'+i)?.length);
+   const copies=await out.copyPages(src,clear);
+   for(const i of p.list){
+    const boxes=erased.get(p.from+':'+i);
+    if(!boxes?.length){out.addPage(copies[clear.indexOf(i)]);continue}
+    const pg=await pdf.getPage(i+1),one=pg.getViewport({scale:1}),v=pg.getViewport({scale:Math.min(200/72,4000/Math.max(one.width,one.height))});
+    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
+    const x=c.getContext('2d');
+    await pg.render({canvasContext:x,viewport:v,intent:'print'}).promise;
+    x.fillStyle='#fff';
+    for(const [bx,by,bw,bh] of boxes)x.fillRect(Math.floor(bx*c.width),Math.floor(by*c.height),Math.ceil(bw*c.width)+1,Math.ceil(bh*c.height)+1);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+    const img=await out.embedJpg(await blob.arrayBuffer());
+    out.addPage([one.width,one.height]).drawImage(img,{x:0,y:0,width:one.width,height:one.height});
+   }
    const base=clean(p.name)||'file';let name=base,n=2;
    while(used.has(name.toLowerCase()))name=`${base} (${n++})`;
    used.add(name.toLowerCase());
