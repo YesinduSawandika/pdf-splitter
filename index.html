@@ -95,7 +95,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 19</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 20</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -285,7 +285,7 @@ async function load(buf){
   });
   offset=+(Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
   pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();extraPages.clear();extraNames.clear();
-  const journal=info.some(p=>p.toc)&&info.filter(p=>p.big&&!p.toc).length>1;
+  const journal=info.some(p=>p.toc)&&(info.filter(p=>p.big&&!p.toc).length>1||found.length>2);
   $('mode').value=journal?'journal':marks.length>1?'marks':body?'head':'manual';
   $('work').hidden=false;
   say(body?'':'This PDF has no readable text (it looks scanned). Click the first page of each title, or use Every N pages.');
@@ -318,6 +318,10 @@ function journal(){
   const prev=arts.at(-1);
   if(prev!==undefined&&(i-prev<minLen||pages.slice(prev,i).every(p=>p.big&&!p.toc)))continue;
   arts.push(i);
+ }
+ if(arts.length<2){ // titles not large enough to detect: use the PDF bookmarks that come after the contents
+  const bm=[...new Set(marks.map(m=>m[0]))].filter(i=>i>t0&&!pages[i].toc&&!pages[i].blank).sort((x,y)=>x-y);
+  if(bm.length>1){arts.length=0;bm.forEach(i=>{arts.push(i);pages[i].big=(marks.find(m=>m[0]===i)||[0,''])[1]})}
  }
  const first=arts[0]??pages.length;
  const nums=arts.map(i=>i+1-offset);
