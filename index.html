@@ -93,7 +93,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 16</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 17</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -109,7 +109,7 @@ input,select{text-align:center;text-align-last:center}
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
   <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><div id="cuts" hidden></div>
-  <div id="addRow"><p class="mute">Make a new file from pages you choose, for example the Chinese and English contents together.</p><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><button class="primary" id="go">Download all as ZIP</button></section>
+  <div id="addRow"><p class="mute">Make a new file from pages you choose, for example the Chinese and English contents together.</p><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><button class="primary" id="go">Download all</button></section>
   <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
@@ -450,12 +450,6 @@ function render(){
   lab.append('Pages',pi);
   const acts=el('div',{className:'acts'});
   acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{if(p.extra){extraPages.delete(p.from);extraNames.delete(p.from)}else removed.add(p.from);say('');render()},'del'));
-  const nx=all[all.indexOf(p)+1];
-  if(nx&&!nx.gone&&!nx.extra&&!p.extra)acts.append(btn('Join next',()=>{
-   starts.delete(nx.from);custom.delete(nx.from);edits.delete(p.from);edits.delete(nx.from);removed.delete(p.from);
-   for(const [k,v] of [...erased]){const [f,pg]=k.split(':');if(+f===nx.from){erased.delete(k);erased.set(p.from+':'+pg,v)}}
-   say('');render();
-  }));
   if(!p.extra&&edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
   const row=el('div',{className:'row'}),erasedN=boxCount(p);
   row.append(lab,el('span',{className:'count',textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(erasedN?` · ${erasedN} erased`:'')}),acts);
@@ -557,7 +551,7 @@ function showCuts(){
   inp.onchange=()=>{inp.value.trim()?cutNames.set(c.id,inp.value):cutNames.delete(c.id);showCuts()};
   const stop=btn('Don’t save',()=>{c.p&&erased.get(c.p.from+':'+c.page)[+c.id.split(':')[2]].length>4&&(erased.get(c.p.from+':'+c.page)[+c.id.split(':')[2]][4]=false);render()});
   stop.className='del';
-  row.append(inp,btn('Download',()=>saveCut(c)),stop,el('small',{textContent:`From ${c.p.name}, PDF page ${c.page+1}. Also added to the ZIP in a folder called removed parts.`}));
+  row.append(inp,btn('Download',()=>saveCut(c)),stop,el('small',{textContent:`From ${c.p.name}, PDF page ${c.page+1}. Also saved with “Download all”, in a folder called removed parts.`}));
   return row;
  }));
 }
@@ -628,12 +622,24 @@ async function save(name,data,type){
  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 
-async function run(list,zip,withCuts){
+// Chrome and Edge can save straight into a folder the person picks; other browsers get one ZIP
+const canPickFolder=()=>!window.claude&&typeof window.showDirectoryPicker==='function';
+async function freeName(dir,base){
+ for(let n=1;;n++){
+  const name=n>1?`${base} (${n})`:base;
+  try{await dir.getFileHandle(name+'.pdf')}catch(e){if(e.name==='NotFoundError')return name;throw e}
+ }
+}
+async function put(dir,name,data){
+ const w=await (await dir.getFileHandle(name,{create:true})).createWritable();
+ try{await w.write(data);await w.close()}catch(e){await w.abort().catch(()=>{});throw e}
+}
+async function run(list,zip,withCuts,dir){
  const open_=list.filter(p=>p.issues.length),key=open_.map(p=>p.name).join()+zip;
  if(open_.length&&warned!==key){warned=key;return say(`Error: continued pages are not merged in ${open_.map(p=>p.name).join(', ')}. Merge them first, or press download again to continue anyway.`)}
  $('go').disabled=true;
  try{
-  const shared=await PDFLib.PDFDocument.load(bytes.slice(0)),z=new JSZip(),used=new Set();
+  const shared=await PDFLib.PDFDocument.load(bytes.slice(0)),z=new JSZip(),used=new Set();let saved=0;
   for(const [k,p] of list.entries()){
    say(`Making file ${k+1} of ${list.length}…`);
    const out=await PDFLib.PDFDocument.create(),wipe=boxCount(p)>0;
@@ -659,7 +665,8 @@ async function run(list,zip,withCuts){
    while(used.has(name.toLowerCase()))name=`${base} (${n++})`;
    used.add(name.toLowerCase());
    const data=await out.save();
-   if(zip)z.file(name+'.pdf',data);else await save(name+'.pdf',data,'application/pdf');
+   if(dir){name=await freeName(dir,name);await put(dir,name+'.pdf',data);saved++}
+   else if(zip)z.file(name+'.pdf',data);else await save(name+'.pdf',data,'application/pdf');
   }
   if(zip&&withCuts){
    const used2=new Set();
@@ -667,11 +674,14 @@ async function run(list,zip,withCuts){
     say(`Making ${c.name}…`);
     const base=clean(c.name)||'removed part';let nm=base,n=2;
     while(used2.has(nm.toLowerCase()))nm=`${base} (${n++})`;used2.add(nm.toLowerCase());
-    z.file('removed parts/'+nm+'.pdf',await cutPdf(c));
+    if(dir){
+     const sub=await dir.getDirectoryHandle('removed parts',{create:true});
+     nm=await freeName(sub,nm);await put(sub,nm+'.pdf',await cutPdf(c));saved++;
+    }else z.file('removed parts/'+nm+'.pdf',await cutPdf(c));
    }
   }
-  if(zip)await save('split-files.zip',await z.generateAsync({type:'uint8array'}),'application/zip');
-  say('Done.');
+  if(zip&&!dir)await save('split-files.zip',await z.generateAsync({type:'uint8array'}),'application/zip');
+  say(dir?`Done. ${saved} file${saved>1?'s':''} saved in the folder “${dir.name}”.`:zip?'Done. Your browser cannot choose a folder, so the files were saved together in one ZIP file.':'Done.');
  }catch(e){say(/encrypt/i.test(e.message)?'This PDF is locked against editing. Save an unlocked copy and try again.':'Not saved: '+e.message)}
  $('go').disabled=false;
 }
@@ -699,5 +709,14 @@ $('addPages').onkeydown=e=>{if(e.key==='Enter')$('addBtn').click()};
 $('minp').oninput=detect;
 $('mode').onchange=detect;$('word').oninput=detect;$('every').oninput=detect;
 $('prefix').oninput=$('start').oninput=$('addTitle').onchange=()=>{custom.clear();render()};
-$('go').onclick=()=>run(kept(),true,true);
+$('go').onclick=async()=>{
+ const list=kept(),bad=list.filter(p=>p.issues.length),key=bad.map(p=>p.name).join()+true;
+ if(bad.length&&warned!==key){warned=key;return say(`Error: continued pages are not merged in ${bad.map(p=>p.name).join(', ')}. Merge them first, or press download again to continue anyway.`)}
+ let dir=null;
+ if(canPickFolder()){
+  try{dir=await window.showDirectoryPicker({mode:'readwrite',id:'pdf-splitter'})}
+  catch(e){if(e.name==='AbortError')return say('No folder chosen, so nothing was saved.');dir=null}
+ }
+ run(list,true,true,dir);
+};
 </script>
