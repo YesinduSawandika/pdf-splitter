@@ -61,6 +61,13 @@ input,select{text-align:center;text-align-last:center}
 .bar,.acts,#issues div{justify-content:center}
 .bar label{justify-items:center}
 #issues span{flex-basis:100%}
+#cuts{display:grid;gap:8px}
+#cuts h3{margin:6px 0 0;font:600 14px var(--f)}
+#cuts .cut{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-left:4px solid #1b7f3b;border-radius:8px;padding:8px 10px;text-align:left}
+#cuts .cut input{flex:1 1 180px;min-width:0;font-weight:600}
+#cuts small{flex-basis:100%;color:var(--mute)}
+.box-x.keep{outline-color:#1b7f3b;background:#e8f7ec}
+.box-x .k{right:auto;left:2px;background:#1b7f3b;border-color:#1b7f3b}
 #msg{color:var(--warn);min-height:1.5em}
 #parts li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 4px 10px 0}
 #parts li:hover{border-color:var(--accent)}
@@ -83,7 +90,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 14</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 15</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -91,13 +98,14 @@ input,select{text-align:center;text-align-last:center}
   <label>Find titles by<select id="mode"><option value="journal">Journal issue (cover, contents, articles)</option><option value="head">Large headings</option><option value="marks">PDF bookmarks</option><option value="word">A word at the top of the page</option><option value="every">Every N pages</option><option value="manual">I will pick pages myself</option></select></label>
   <label id="wordL" hidden>Word or phrase<input id="word" placeholder="e.g. Chapter"></label>
   <label id="everyL" hidden>Pages per file<input id="every" type="number" min="1" value="2" style="width:90px"></label>
+  <label id="minL" hidden title="Use this if one article is split into too many small files">Join files shorter than (pages)<input id="minp" type="number" min="1" value="1" style="width:90px"></label>
   <label>Prefix<input id="prefix" value="A" style="width:80px"></label>
   <label>Start number<input id="start" type="number" min="0" value="1" style="width:100px"></label>
   <label class="check"><input type="checkbox" id="addTitle">Add title to file name</label>
  </div>
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
-  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><button class="primary" id="go">Download all as ZIP</button></section>
+  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><div id="cuts" hidden></div><button class="primary" id="go">Download all as ZIP</button></section>
   <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
@@ -247,15 +255,18 @@ async function load(buf){
   }
   if(my!==job)return;
   const body=+(Object.entries(sizes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
+  const seen={},norm=t=>t.replace(/[\d\s]+/g,'');
+  info.forEach(p=>new Set(p.lines.map(l=>norm(l.text)).filter(Boolean)).forEach(t=>seen[t]=(seen[t]||0)+1));
+  const repeats=l=>(seen[norm(l.text)]||0)>=3;
   info.forEach(p=>{
-   const big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*1.2);
+   const big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*1.2&&!repeats(l));
    const top=Math.max(0,...big.map(l=>l.size));
    p.heading=big.filter(l=>l.size===top).slice(0,3).map(l=>l.text).join(' ');
    p.first=p.heading||(p.lines[0]?.text??'');
   });
   const votes={};
   info.forEach((p,i)=>{
-   p.big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*2).map(l=>l.text).join(' ');
+   p.big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*2&&!repeats(l)).map(l=>l.text).join(' ');
    p.toc=p.lines.some(l=>l.size>=body*1.5&&/目\s*[录次錄]|\bcontents\b/i.test(l.text));
    const all=p.lines.map(l=>l.text).join(' ');
    if((all.match(/(?:[.…·．]\s*){6,}\d+/g)||[]).length>=2)p.toc=true;
@@ -276,7 +287,7 @@ async function load(buf){
 
 function detect(){
  const m=$('mode').value;
- $('wordL').hidden=m!=='word';$('everyL').hidden=m!=='every';
+ $('minL').hidden=m!=='journal';$('wordL').hidden=m!=='word';$('everyL').hidden=m!=='every';
  starts=new Map();custom.clear();edits.clear();removed.clear();erased.clear();warned='';
  if(m==='journal')journal();
  if(m==='marks')marks.forEach(([i,t])=>{if(!starts.has(i))starts.set(i,t)});
@@ -292,7 +303,13 @@ function detect(){
 }
 
 function journal(){
- const arts=pages.map((p,i)=>i&&p.big&&!p.toc?i:-1).filter(i=>i>0);
+ const minLen=Math.max(1,+$('minp').value|0);
+ const arts=[];
+ for(const i of pages.map((p,i)=>i&&p.big&&!p.toc?i:-1).filter(i=>i>0)){
+  const prev=arts.at(-1);
+  if(prev!==undefined&&(i-prev<minLen||pages.slice(prev,i).every(p=>p.big&&!p.toc)))continue;
+  arts.push(i);
+ }
  const first=arts[0]??pages.length;
  const nums=arts.map(i=>i+1-offset);
  const isToc=p=>p.toc||nums.filter(n=>p.lines.some(l=>new RegExp('(^|\\s)'+n+'$').test(l.text))).length>=Math.max(2,Math.ceil(nums.length/2));
@@ -402,6 +419,12 @@ function render(){
   lab.append('Pages',pi);
   const acts=el('div',{className:'acts'});
   acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{removed.add(p.from);say('');render()},'del'));
+  const nx=all[all.indexOf(p)+1];
+  if(nx&&!nx.gone)acts.append(btn('Join next',()=>{
+   starts.delete(nx.from);custom.delete(nx.from);edits.delete(p.from);edits.delete(nx.from);removed.delete(p.from);
+   for(const [k,v] of [...erased]){const [f,pg]=k.split(':');if(+f===nx.from){erased.delete(k);erased.set(p.from+':'+pg,v)}}
+   say('');render();
+  }));
   if(edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
   const row=el('div',{className:'row'}),erasedN=boxCount(p);
   row.append(lab,el('span',{className:'count',textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(erasedN?` · ${erasedN} erased`:'')}),acts);
@@ -409,7 +432,7 @@ function render(){
   if(p.issues.length)li.append(el('small',{className:'flag',textContent:'Error: continued page needs merge (see the list at the top).'}));
   return li;
  }));
- showIssues(list);
+ showIssues(list);showCuts();
  const uses=pages.map((_,i)=>list.filter(p=>p.list.includes(i)).length);
  const skip=$('mode').value==='journal';
  const missing=uses.map((n,i)=>!n&&!(skip&&pages[i].blank)?i:-1).filter(i=>i>=0),twice=uses.map((n,i)=>n>1?i:-1).filter(i=>i>=0);
@@ -427,11 +450,13 @@ function eraser(sheet,key){
  const draw=()=>{
   sheet.querySelectorAll('.box-x').forEach(e=>e.remove());
   (erased.get(key)||[]).forEach((r,n)=>{
-   const d=document.createElement('div'),x=document.createElement('button');
-   d.className='box-x';place(d,r);x.textContent='Undo';
-   x.onpointerdown=e=>e.stopPropagation();
+   const d=document.createElement('div'),x=document.createElement('button'),k=document.createElement('button');
+   d.className='box-x'+(r[4]?' keep':'');place(d,r);x.textContent='Undo';
+   k.className='k';k.textContent=r[4]?'Saved as file ✓':'Also save as file';k.title='Keep this part as its own new PDF';
+   x.onpointerdown=k.onpointerdown=e=>e.stopPropagation();
    x.onclick=()=>{erased.get(key).splice(n,1);draw();render()};
-   d.append(x);sheet.append(d);
+   k.onclick=()=>{r[4]=!r[4];draw();render()};
+   d.append(k,x);sheet.append(d);
   });
  };
  const place=(d,[x,y,w,h])=>Object.assign(d.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
@@ -456,8 +481,55 @@ function setErase(on){
 }
 $('pvErase').onclick=()=>{
  const on=$('pvErase').getAttribute('aria-pressed')!=='true';setErase(on);
- say(on?'Drag a box over the part to remove. It is removed from this file only.':'');
+ say(on?'Drag a box over the part to remove. Click “Also save as file” on a box to keep that part as its own PDF.':'');
 };
+const cutNames=new Map();
+function cuts(){
+ const out=[],count={};
+ for(const p of kept())for(const i of p.list)(erased.get(p.from+':'+i)||[]).forEach((b,n)=>{
+  if(!b[4])return;
+  const id=`${p.from}:${i}:${n}`;count[p.from]=(count[p.from]||0)+1;
+  out.push({id,p,page:i,box:b,name:cutNames.get(id)??`${p.name} - removed ${count[p.from]}`});
+ });
+ return out;
+}
+// the boxed part only: everything outside the box is really removed, then the page is cropped to the box
+async function cutPdf(c){
+ const mupdf=await mupdfLib(),doc=mupdf.Document.openDocument(bytes.slice(0),'application/pdf'),P=mupdf.PDFPage;
+ const page=doc.loadPage(c.page),[x0,y0,x1,y1]=page.getBounds(),w=x1-x0,h=y1-y0,[bx,by,bw,bh]=c.box;
+ for(const a of page.getAnnotations())if(a.getType()==='Redact')page.deleteAnnotation(a);
+ for(const [a,b,e,f] of [[0,0,1,by],[0,by+bh,1,1],[0,by,bx,by+bh],[bx+bw,by,1,by+bh]])
+  if(e-a>1e-4&&f-b>1e-4)page.createAnnotation('Redact').setRect([x0+a*w,y0+b*h,x0+e*w,y0+f*h]);
+ page.applyRedactions(false,P.REDACT_IMAGE_PIXELS,P.REDACT_LINE_ART_REMOVE_IF_COVERED,P.REDACT_TEXT_REMOVE);
+ page.update();
+ const buf=doc.saveToBuffer('garbage=3,compress'),data=buf.asUint8Array().slice();buf.destroy();doc.destroy();
+ const src=await PDFLib.PDFDocument.load(data),out=await PDFLib.PDFDocument.create(),[pg]=await out.copyPages(src,[c.page]);
+ for(const key of ['Annots','B','Thumb','AA','TrimBox','BleedBox','ArtBox'])pg.node.delete(PDFLib.PDFName.of(key));
+ const vp=(await pdf.getPage(c.page+1)).getViewport({scale:1}),A=vp.convertToPdfPoint(bx*vp.width,by*vp.height),B=vp.convertToPdfPoint((bx+bw)*vp.width,(by+bh)*vp.height);
+ const L=Math.min(A[0],B[0]),Bt=Math.min(A[1],B[1]),W=Math.abs(A[0]-B[0]),H=Math.abs(A[1]-B[1]);
+ pg.setMediaBox(L,Bt,W,H);pg.setCropBox(L,Bt,W,H);out.addPage(pg);
+ return out.save();
+}
+async function saveCut(c){
+ $('go').disabled=true;
+ try{say(`Making ${c.name}…`);await save((clean(c.name)||'removed part')+'.pdf',await cutPdf(c),'application/pdf');say('Done.')}
+ catch(e){say('Not saved: '+e.message)}
+ $('go').disabled=!kept().length;
+}
+function showCuts(){
+ const list=cuts(),box=$('cuts');box.hidden=!list.length;
+ if(!list.length)return box.replaceChildren();
+ const el=(t,p)=>Object.assign(document.createElement(t),p),btn=(t,f)=>{const b=el('button',{textContent:t});b.onclick=f;return b};
+ box.replaceChildren(el('h3',{textContent:`Removed parts saved as new files (${list.length})`}),...list.map(c=>{
+  const row=el('div',{className:'cut'}),inp=el('input',{value:c.name,id:'cut'+c.id.replace(/:/g,'_')});
+  inp.setAttribute('aria-label','Name of removed part');
+  inp.onchange=()=>{inp.value.trim()?cutNames.set(c.id,inp.value):cutNames.delete(c.id);showCuts()};
+  const stop=btn('Don’t save',()=>{c.p&&erased.get(c.p.from+':'+c.page)[+c.id.split(':')[2]].length>4&&(erased.get(c.p.from+':'+c.page)[+c.id.split(':')[2]][4]=false);render()});
+  stop.className='del';
+  row.append(inp,btn('Download',()=>saveCut(c)),stop,el('small',{textContent:`From ${c.p.name}, PDF page ${c.page+1}. Also added to the ZIP in a folder called removed parts.`}));
+  return row;
+ }));
+}
 let pvAt=0,pvJob=0,pvObs;
 function preview(k,one){
  const list=one?[one]:kept(),p=list[k],doc=pdf,my=++pvJob;pvAt=k;say('');
@@ -525,7 +597,7 @@ async function save(name,data,type){
  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 
-async function run(list,zip){
+async function run(list,zip,withCuts){
  const open_=list.filter(p=>p.issues.length),key=open_.map(p=>p.name).join()+zip;
  if(open_.length&&warned!==key){warned=key;return say(`Error: continued pages are not merged in ${open_.map(p=>p.name).join(', ')}. Merge them first, or press download again to continue anyway.`)}
  $('go').disabled=true;
@@ -558,6 +630,15 @@ async function run(list,zip){
    const data=await out.save();
    if(zip)z.file(name+'.pdf',data);else await save(name+'.pdf',data,'application/pdf');
   }
+  if(zip&&withCuts){
+   const used2=new Set();
+   for(const c of cuts()){
+    say(`Making ${c.name}…`);
+    const base=clean(c.name)||'removed part';let nm=base,n=2;
+    while(used2.has(nm.toLowerCase()))nm=`${base} (${n++})`;used2.add(nm.toLowerCase());
+    z.file('removed parts/'+nm+'.pdf',await cutPdf(c));
+   }
+  }
   if(zip)await save('split-files.zip',await z.generateAsync({type:'uint8array'}),'application/zip');
   say('Done.');
  }catch(e){say(/encrypt/i.test(e.message)?'This PDF is locked against editing. Save an unlocked copy and try again.':'Not saved: '+e.message)}
@@ -578,7 +659,8 @@ $('sample').onclick=async()=>{
  load((await s.save()).buffer);
 };
 $('size').oninput=e=>$('grid').style.setProperty('--thumb',e.target.value+'px');
+$('minp').oninput=detect;
 $('mode').onchange=detect;$('word').oninput=detect;$('every').oninput=detect;
 $('prefix').oninput=$('start').oninput=$('addTitle').onchange=()=>{custom.clear();render()};
-$('go').onclick=()=>run(kept(),true);
+$('go').onclick=()=>run(kept(),true,true);
 </script>
