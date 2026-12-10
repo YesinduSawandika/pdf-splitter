@@ -71,6 +71,8 @@ input,select{text-align:center;text-align-last:center}
 #addRow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;border-top:1px solid var(--line);padding-top:10px}
 #addRow p{flex-basis:100%;font-size:12px}
 #addRow input{flex:1 1 160px;min-width:0}
+#prog{display:grid;gap:4px;text-align:center;font-size:13px;color:var(--mute)}
+#bar{width:100%;height:14px;accent-color:var(--accent)}
 #msg{color:var(--warn);min-height:1.5em}
 #parts li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 4px 10px 0}
 #parts li:hover{border-color:var(--accent)}
@@ -93,7 +95,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 17</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 18</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -109,7 +111,7 @@ input,select{text-align:center;text-align-last:center}
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
   <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><div id="cuts" hidden></div>
-  <div id="addRow"><p class="mute">Make a new file from pages you choose, for example the Chinese and English contents together.</p><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><button class="primary" id="go">Download all</button></section>
+  <div id="addRow"><p class="mute">Make a new file from pages you choose, for example the Chinese and English contents together.</p><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><button class="primary" id="go">Download all</button><div id="prog" hidden><progress id="bar" value="0" max="1" aria-label="Download progress"></progress><span id="progText" role="status"></span></div></section>
   <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
@@ -221,11 +223,11 @@ async function redact(p){
 const extraPages=new Map(),extraNames=new Map();let extraSeq=0;
 let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),erased=new Map(),warned='',offset=0,job=0,observer,dl=null;
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
-const say=t=>$('msg').textContent=$('pvMsg').textContent=t;
+const say=t=>{$('msg').textContent=$('pvMsg').textContent=t;if(!$('prog').hidden)$('progText').textContent=t};
 const clean=s=>s.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80).replace(/[. ]+$/,'');
 
 async function load(buf){
- const my=++job;say('Reading PDF…');$('work').hidden=true;
+ const my=++job;$('prog').hidden=true;say('Reading PDF…');$('work').hidden=true;
  try{
   const doc=await pdfjsLib.getDocument({isEvalSupported:false,data:buf.slice(0),cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',cMapPacked:true,standardFontDataUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/'}).promise;
   const info=[],sizes={};
@@ -638,10 +640,13 @@ async function run(list,zip,withCuts,dir){
  const open_=list.filter(p=>p.issues.length),key=open_.map(p=>p.name).join()+zip;
  if(open_.length&&warned!==key){warned=key;return say(`Error: continued pages are not merged in ${open_.map(p=>p.name).join(', ')}. Merge them first, or press download again to continue anyway.`)}
  $('go').disabled=true;
+ const total=list.length+(withCuts?cuts().length:0);let finished=0;
+ if(withCuts){$('bar').max=total;$('bar').value=0;$('bar').hidden=false;$('prog').hidden=false}
+ const step=()=>{if(withCuts)$('bar').value=++finished};
  try{
   const shared=await PDFLib.PDFDocument.load(bytes.slice(0)),z=new JSZip(),used=new Set();let saved=0;
   for(const [k,p] of list.entries()){
-   say(`Making file ${k+1} of ${list.length}…`);
+   say(withCuts?`Making file ${k+1} of ${total}: ${p.name}…`:`Making file ${k+1} of ${list.length}…`);
    const out=await PDFLib.PDFDocument.create(),wipe=boxCount(p)>0;
    let src=shared;
    if(wipe){
@@ -667,22 +672,24 @@ async function run(list,zip,withCuts,dir){
    const data=await out.save();
    if(dir){name=await freeName(dir,name);await put(dir,name+'.pdf',data);saved++}
    else if(zip)z.file(name+'.pdf',data);else await save(name+'.pdf',data,'application/pdf');
+   step();
   }
   if(zip&&withCuts){
    const used2=new Set();
    for(const c of cuts()){
-    say(`Making ${c.name}…`);
+    say(`Making file ${finished+1} of ${total}: ${c.name}…`);
     const base=clean(c.name)||'removed part';let nm=base,n=2;
     while(used2.has(nm.toLowerCase()))nm=`${base} (${n++})`;used2.add(nm.toLowerCase());
     if(dir){
      const sub=await dir.getDirectoryHandle('removed parts',{create:true});
      nm=await freeName(sub,nm);await put(sub,nm+'.pdf',await cutPdf(c));saved++;
     }else z.file('removed parts/'+nm+'.pdf',await cutPdf(c));
+    step();
    }
   }
-  if(zip&&!dir)await save('split-files.zip',await z.generateAsync({type:'uint8array'}),'application/zip');
+  if(zip&&!dir)await save('split-files.zip',await z.generateAsync({type:'uint8array'},m=>say(`Packing the ZIP file… ${Math.round(m.percent)}%`)),'application/zip');
   say(dir?`Done. ${saved} file${saved>1?'s':''} saved in the folder “${dir.name}”.`:zip?'Done. Your browser cannot choose a folder, so the files were saved together in one ZIP file.':'Done.');
- }catch(e){say(/encrypt/i.test(e.message)?'This PDF is locked against editing. Save an unlocked copy and try again.':'Not saved: '+e.message)}
+ }catch(e){$('bar').hidden=true;say(/encrypt/i.test(e.message)?'This PDF is locked against editing. Save an unlocked copy and try again.':'Not saved: '+e.message)}
  $('go').disabled=false;
 }
 
