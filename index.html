@@ -68,6 +68,9 @@ input,select{text-align:center;text-align-last:center}
 #cuts small{flex-basis:100%;color:var(--mute)}
 .box-x.keep{outline-color:#1b7f3b;background:#e8f7ec}
 .box-x .k{right:auto;left:2px;background:#1b7f3b;border-color:#1b7f3b}
+#addRow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;border-top:1px solid var(--line);padding-top:10px}
+#addRow p{flex-basis:100%;font-size:12px}
+#addRow input{flex:1 1 160px;min-width:0}
 #msg{color:var(--warn);min-height:1.5em}
 #parts li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 4px 10px 0}
 #parts li:hover{border-color:var(--accent)}
@@ -90,7 +93,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 15</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 16</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -105,7 +108,8 @@ input,select{text-align:center;text-align-last:center}
  </div>
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
-  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><div id="cuts" hidden></div><button class="primary" id="go">Download all as ZIP</button></section>
+  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><div id="cuts" hidden></div>
+  <div id="addRow"><p class="mute">Make a new file from pages you choose, for example the Chinese and English contents together.</p><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><button class="primary" id="go">Download all as ZIP</button></section>
   <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
@@ -214,6 +218,7 @@ async function redact(p){
  buf.destroy();doc.destroy();
  return data;
 }
+const extraPages=new Map(),extraNames=new Map();let extraSeq=0;
 let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),erased=new Map(),warned='',offset=0,job=0,observer,dl=null;
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const say=t=>$('msg').textContent=$('pvMsg').textContent=t;
@@ -276,7 +281,7 @@ async function load(buf){
    p.lines.forEach(l=>{if(l.y>p.h*.9&&/^\d{1,4}$/.test(l.text)){const d=i+1-l.text;votes[d]=(votes[d]||0)+1}});
   });
   offset=+(Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
-  pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();
+  pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();extraPages.clear();extraNames.clear();
   const journal=info.some(p=>p.toc)&&info.filter(p=>p.big&&!p.toc).length>1;
   $('mode').value=journal?'journal':marks.length>1?'marks':body?'head':'manual';
   $('work').hidden=false;
@@ -314,13 +319,24 @@ function journal(){
  const nums=arts.map(i=>i+1-offset);
  const isToc=p=>p.toc||nums.filter(n=>p.lines.some(l=>new RegExp('(^|\\s)'+n+'$').test(l.text))).length>=Math.max(2,Math.ceil(nums.length/2));
  starts.set(0,'Cover');
- let inToc=false;
+ const tocPages=[];let tocStart=-1;
  for(let i=1;i<first;i++){
   const p=pages[i];if(p.blank)continue;
-  if(isToc(p)){if(!inToc)starts.set(i,'Contents');inToc=true}
-  else{starts.set(i,'Front page: '+p.first);inToc=false}
+  if(isToc(p)){tocPages.push(i);if(tocStart<0){tocStart=i;starts.set(i,'Contents')}}
+  else starts.set(i,'Front page: '+p.first);
  }
  arts.forEach(i=>starts.set(i,pages[i].big));
+ if(tocPages.length>1){
+  // contents pages separated by another page (for example Chinese, notice, English) still make one file
+  const ss=[...starts.keys()].sort((a,b)=>a-b),owner=t=>Math.max(...ss.filter(x=>x<=t)),endOf=f=>ss.find(x=>x>f)??pages.length;
+  if(tocPages.some(t=>owner(t)!==tocStart)){
+   edits.set(tocStart,[...tocPages]);
+   for(const o of new Set(tocPages.map(owner)))if(o!==tocStart){
+    const own=[];for(let i=o;i<endOf(o);i++)if(!pages[i].blank&&!tocPages.includes(i))own.push(i);
+    edits.set(o,own);
+   }
+  }
+ }
  const last=pages.length-1;
  if(arts.length&&last>arts.at(-1)&&!pages[last].blank&&pages[last].lines.map(l=>l.text).join('').length<200)starts.set(last,'Back cover');
 }
@@ -344,7 +360,7 @@ function readRanges(text){
 function parts(){
  const s=[...starts.keys()].sort((a,b)=>a-b),pre=$('prefix').value,skip=$('mode').value==='journal';
  let n=+$('start').value||0;
- return s.map((from,k)=>{
+ const main=s.map((from,k)=>{
   const title=starts.get(from)||'',gone=removed.has(from);
   let auto='';
   if(!gone){auto=pre+(n++);if($('addTitle').checked&&clean(title))auto+=' - '+clean(title)}
@@ -357,12 +373,23 @@ function parts(){
   }
   return{from,end,list,issues,title,gone,name:gone?'':custom.get(from)??auto};
  });
+ const more=[...extraPages].map(([id,list])=>{
+  const issues=[];
+  for(const i of list)for(const num of pages[i].cont){
+   const t=num+offset-1,found=t>=0&&t<pages.length;
+   if(!found||!list.includes(t))issues.push({at:i,num,t:found?t:null});
+  }
+  const auto=pre+(n++)+($('addTitle').checked?' - added':'');
+  return{from:id,end:0,list,issues,title:'Added by you',gone:false,extra:true,name:extraNames.get(id)??auto};
+ });
+ return main.concat(more);
 }
+const setPages=(p,list)=>p.extra?extraPages.set(p.from,list):edits.set(p.from,list);
 const kept=()=>parts().filter(p=>!p.gone);
 const extraOf=p=>p.list.filter(i=>(i<p.from||i>=p.end)&&p.list.some(j=>pages[j].cont.includes(i+1-offset)));
 function merge(p){
  const add=p.issues.filter(x=>x.t!==null).map(x=>x.t);
- edits.set(p.from,[...new Set([...p.list,...add])]);
+ setPages(p,[...new Set([...p.list,...add])]);
 }
 function showIssues(list){
  const bad=list.filter(p=>p.issues.length),box=$('issues');
@@ -379,7 +406,7 @@ function showIssues(list){
    const v=document.createElement('button'),m=document.createElement('button');
    v.textContent='Preview page';v.onclick=()=>preview(0,{name:`PDF page ${x.t+1}`,title:`Continuation for ${p.name}`,list:[x.t],single:true});
    m.textContent=`Merge into ${p.name}`;m.className='primary';
-   m.onclick=()=>{edits.set(p.from,[...new Set([...p.list,x.t])]);say('');render()};
+   m.onclick=()=>{setPages(p,[...new Set([...p.list,x.t])]);say('');render()};
    row.append(v,m);
   }
   rows.push(row);
@@ -408,24 +435,28 @@ function render(){
   }
   const inp=el('input',{value:p.name,id:'n'+p.from,className:'name',title:'Click to rename'});
   if(p.name.length>6)li.className='long';inp.setAttribute('aria-label','File name');
-  inp.onchange=()=>{inp.value.trim()?custom.set(p.from,inp.value):custom.delete(p.from);render()};
+  inp.onchange=()=>{if(p.extra){inp.value.trim()?extraNames.set(p.from,inp.value):extraNames.delete(p.from)}else inp.value.trim()?custom.set(p.from,inp.value):custom.delete(p.from);render()};
   const lab=el('label',{}),pi=el('input',{value:ranges(p.list),id:'p'+p.from});
   pi.onchange=()=>{
    const v=readRanges(pi.value);
    if(pi.value.trim()&&!v){pi.setCustomValidity(`Use page numbers from 1 to ${pages.length}, like 6-20, 45.`);pi.reportValidity();return}
+   if(p.extra){
+    if(!v||!v.length){pi.setCustomValidity('Type at least one page, like 3-4, 9.');pi.reportValidity();return}
+    extraPages.set(p.from,v);say('');render();return;
+   }
    v?edits.set(p.from,v):edits.delete(p.from);say('');render();
   };
   pi.oninput=()=>pi.setCustomValidity('');
   lab.append('Pages',pi);
   const acts=el('div',{className:'acts'});
-  acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{removed.add(p.from);say('');render()},'del'));
+  acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{if(p.extra){extraPages.delete(p.from);extraNames.delete(p.from)}else removed.add(p.from);say('');render()},'del'));
   const nx=all[all.indexOf(p)+1];
-  if(nx&&!nx.gone)acts.append(btn('Join next',()=>{
+  if(nx&&!nx.gone&&!nx.extra&&!p.extra)acts.append(btn('Join next',()=>{
    starts.delete(nx.from);custom.delete(nx.from);edits.delete(p.from);edits.delete(nx.from);removed.delete(p.from);
    for(const [k,v] of [...erased]){const [f,pg]=k.split(':');if(+f===nx.from){erased.delete(k);erased.set(p.from+':'+pg,v)}}
    say('');render();
   }));
-  if(edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
+  if(!p.extra&&edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
   const row=el('div',{className:'row'}),erasedN=boxCount(p);
   row.append(lab,el('span',{className:'count',textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(erasedN?` · ${erasedN} erased`:'')}),acts);
   li.append(inp,el('div',{className:'title',textContent:p.title||'Untitled'}),row);
@@ -433,7 +464,7 @@ function render(){
   return li;
  }));
  showIssues(list);showCuts();
- const uses=pages.map((_,i)=>list.filter(p=>p.list.includes(i)).length);
+ const uses=pages.map((_,i)=>list.filter(p=>!p.extra&&p.list.includes(i)).length);
  const skip=$('mode').value==='journal';
  const missing=uses.map((n,i)=>!n&&!(skip&&pages[i].blank)?i:-1).filter(i=>i>=0),twice=uses.map((n,i)=>n>1?i:-1).filter(i=>i>=0);
  $('check').textContent=`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`;
@@ -659,6 +690,12 @@ $('sample').onclick=async()=>{
  load((await s.save()).buffer);
 };
 $('size').oninput=e=>$('grid').style.setProperty('--thumb',e.target.value+'px');
+$('addBtn').onclick=()=>{
+ const v=readRanges($('addPages').value);
+ if(!v||!v.length)return say(`Type page numbers from 1 to ${pages.length}, like 3-4, 9.`);
+ extraPages.set(--extraSeq,v);$('addPages').value='';say('');render();
+};
+$('addPages').onkeydown=e=>{if(e.key==='Enter')$('addBtn').click()};
 $('minp').oninput=detect;
 $('mode').onchange=detect;$('word').oninput=detect;$('every').oninput=detect;
 $('prefix').oninput=$('start').oninput=$('addTitle').onchange=()=>{custom.clear();render()};
