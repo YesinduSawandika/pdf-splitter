@@ -30,7 +30,7 @@ section.box{box-shadow:0 8px 24px rgba(60,50,140,.10);background:var(--card);bor
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--thumb,240px),100%),1fr));gap:12px;max-height:80vh;overflow:auto;padding:3px}
 .pg{padding:4px;border:2px solid var(--line);color:var(--mute);font-weight:400;font-size:12px;display:grid;gap:4px;align-content:start;min-width:0}
 .pg .th{aspect-ratio:3/4;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.pg canvas{max-width:100%;max-height:100%}
+.pg canvas{width:100%;height:100%;object-fit:contain}
 #size{vertical-align:middle;padding:0}
 .pg[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}
 dialog{width:min(1100px,calc(100% - 16px));max-width:none;height:96%;max-height:none;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
@@ -95,8 +95,8 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 20</strong></p></header>
-<div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p><button id="sample">Try with a sample PDF</button></div>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 21</strong></p></header>
+<div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
  <div class="bar">
@@ -111,8 +111,8 @@ input,select{text-align:center;text-align-last:center}
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
   <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><div id="cuts" hidden></div>
-  <div id="addRow"><p class="mute">Make a new file from pages you choose, for example the Chinese and English contents together.</p><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><label class="mute" style="display:block;margin:8px 0"><input type="checkbox" id="useDir" checked> Save into a folder (Chrome asks permission once). Untick to get one ZIP file instead.</label><button class="primary" id="go">Download all</button><div id="prog" hidden><progress id="bar" value="0" max="1" aria-label="Download progress"></progress><span id="progText" role="status"></span></div></section>
-  <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="600" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
+  <div id="addRow"><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><label class="mute" style="display:block;margin:8px 0"><input type="checkbox" id="useDir" checked> Save into a folder (Chrome asks permission once). Untick to get one ZIP file instead.</label><button class="primary" id="go">Download all</button><div id="prog" hidden><progress id="bar" value="0" max="1" aria-label="Download progress"></progress><span id="progText" role="status"></span></div></section>
+  <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="1000" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
 </div>
 <footer class="mute" style="font-size:12px">Erasing uses <a href="https://mupdf.com">MuPDF</a>. This tool is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL v3 or later</a>, with no warranty.</footer>
@@ -605,13 +605,14 @@ $('pvNext').onclick=()=>preview(pvAt+1);
 $('pvClose').onclick=()=>$('pv').close();
 $('pvDl').onclick=()=>run([kept()[pvAt]],false);
 
+const thumbW=()=>Math.min(1200,Math.max(300,Math.round(+$('size').value*1.5)));
 function thumbs(){
  observer?.disconnect();
  const doc=pdf;let chain=Promise.resolve();
  observer=new IntersectionObserver(es=>es.forEach(e=>{
   if(!e.isIntersecting)return;observer.unobserve(e.target);
   chain=chain.then(async()=>{
-   const p=await doc.getPage(+e.target.dataset.i+1),v=p.getViewport({scale:360/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
+   const p=await doc.getPage(+e.target.dataset.i+1),v=p.getViewport({scale:thumbW()/p.getViewport({scale:1}).width}),c=document.createElement('canvas');
    c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
    e.target.firstChild.append(c);p.cleanup();
   }).catch(()=>{});
@@ -711,14 +712,8 @@ const d=$('drop');
 d.ondragover=e=>{e.preventDefault();d.classList.add('over')};
 d.ondragleave=()=>d.classList.remove('over');
 d.ondrop=e=>{e.preventDefault();d.classList.remove('over');open(e.dataTransfer.files[0])};
-$('sample').onclick=async()=>{
- const s=await PDFLib.PDFDocument.create(),font=await s.embedFont('Helvetica'),bold=await s.embedFont('Helvetica-Bold');
- for(const [t,n] of [['Sample: Leave Policy',2],['Sample: Travel Claims',3],['Sample: IT Security',1]])
-  for(let i=0;i<n;i++){const p=s.addPage([595,842]);if(!i)p.drawText(t,{x:60,y:760,size:24,font:bold});
-   for(let r=0;r<12;r++)p.drawText('This is example body text used to show how the splitter works.',{x:60,y:700-r*20,size:11,font})}
- load((await s.save()).buffer);
-};
 $('size').oninput=e=>$('grid').style.setProperty('--thumb',e.target.value+'px');
+$('size').onchange=()=>{if(!pdf)return;const t=$('grid').scrollTop;thumbs();render();$('grid').scrollTop=t};
 $('addBtn').onclick=()=>{
  const v=readRanges($('addPages').value);
  if(!v||!v.length)return say(`Type page numbers from 1 to ${pages.length}, like 3-4, 9.`);
