@@ -95,7 +95,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 29</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 31</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -110,7 +110,7 @@ input,select{text-align:center;text-align-last:center}
  </div>
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div class="cols" style="margin-top:16px">
-  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><div id="cuts" hidden></div>
+  <section class="box"><h2 id="count">Files</h2><ul id="parts"></ul><p id="check"></p><details id="insp" style="margin:6px 0"><summary class="mute" style="cursor:pointer">Check how the tool reads a page</summary><div style="margin:6px 0"><input id="inspN" type="number" min="1" value="6" style="width:80px"> <button id="inspGo">Show</button></div><pre id="inspOut" style="white-space:pre-wrap;text-align:left;font-size:12px;max-height:240px;overflow:auto"></pre></details><div id="cuts" hidden></div>
   <div id="addRow"><input id="addPages" placeholder="Pages, like 3-4, 9" aria-label="Pages for a new file"><button id="addBtn">Add file</button></div><label class="mute" style="display:block;margin:8px 0"><input type="checkbox" id="useDir" checked> Save into a folder (Chrome asks permission once). Untick to get one ZIP file instead.</label><button class="primary" id="go">Download all</button><div id="prog" hidden><progress id="bar" value="0" max="1" aria-label="Download progress"></progress><span id="progText" role="status"></span></div></section>
   <section class="box"><h2>Pages</h2><label class="mute">Page size <input type="range" id="size" min="120" max="1000" step="20" value="240"></label><p class="mute">Click a page to start or stop a new file there.</p><div id="grid"></div></section>
  </div>
@@ -285,7 +285,7 @@ async function load(buf){
    p.run=p.lines.some(l=>repeats(l)&&(l.y<p.h*.13||l.y>p.h*.9));
    const all=p.lines.map(l=>l.text).join(' ');
    if((all.match(/(?:[.…·．]\s*){6,}\d+/g)||[]).length>=2)p.toc=true;
-   p.nl=p.lines.filter(l=>l.text.length>=10&&/\D[\s.…·．]*\d{1,3}$/.test(l.text)&&(l.text.match(/[A-Za-z\u4e00-\u9fff]/g)||[]).length>=6).length;
+   p.nl=p.lines.filter(l=>l.text.length>=10&&/\D[\s.…·．(（\[]*\d{1,4}(?:\s*[-–—~]\s*\d{1,4})?\s*[)）\]]?$/.test(l.text)&&(l.text.match(/[A-Za-z\u4e00-\u9fff]/g)||[]).length>=6).length;
    if(i<12&&p.nl>=8&&p.nl>=p.lines.length*.5&&!/参考文献|references/i.test(all))p.toc=true;
    {const refY=(p.lines.find(l=>/^(参考文献|references?)/i.test(l.text.replace(/\s+/g,'')))||{y:1e9}).y;
     const up=p.lines.filter(l=>l.y<p.h*.6&&l.y<refY);
@@ -390,6 +390,33 @@ function tocArticles(){
 }
 
 const nk=t=>t.replace(/[\d\s]+/g,'');
+// Look again inside one file with softer rules and split it where more articles start
+function recheck(p){
+ const a=p.from,list=p.list.filter(i=>!pages[i].blank);
+ if(list.length<4){say('This file is too short to check again.');return}
+ const R=Math.max(4,pages.length*.15),freq={};
+ pages.forEach(q=>new Set(q.lines.map(l=>nk(l.text))).forEach(k=>freq[k]=(freq[k]||0)+1));
+ const weak=/摘\s*要|关\s*键\s*词|Abstract|Key\s*words|收稿|基金项目|DOI|中图分类号|文献标识码|文章编号/i;
+ let prevDoi=pages[a].doi||'';const found=[];
+ list.forEach(i=>{
+  if(i===a)return;
+  const q=pages[i],nd=q.doi&&q.doi!==prevDoi;if(q.doi)prevDoi=q.doi;
+  const txt=q.lines.map(l=>l.text).join(' ');
+  const bigL=q.lines.some(l=>l.y<q.h*.45&&l.size>=bodySz*1.3&&l.text.trim().length>=4&&l.text.length<=90&&!(freq[nk(l.text)]>=R));
+  const ok=nd||q.abs||(q.range&&bigL)||(bigL&&weak.test(txt));
+  if(ok&&!found.some(f=>Math.abs(f-i)<2)&&i-(found.at(-1)??a)>=2&&!starts.has(i))found.push(i);
+ });
+ // a printed range such as (13-20) says how long the article is
+ const r=pages[a].range;
+ if(r){const t=a+(r[1]-r[0]+1);if(r[1]>r[0]&&list.includes(t)&&t!==a&&!found.some(f=>Math.abs(f-t)<2)&&!starts.has(t))found.push(t)}
+ found.sort((x,y)=>x-y);
+ if(!found.length){say(`Recheck found no other article start inside this file. If you can see one, click that page in the page list on the right.`);return}
+ found.forEach(i=>starts.set(i,pickTitle(pages[i],null)));
+ edits.delete(a);
+ say(`Recheck found ${found.length} more start${found.length>1?'s':''} at page${found.length>1?'s':''} ${found.map(i=>i+1).join(', ')}. If one is wrong, click that page in the page list to remove the start.`);
+ render();
+}
+
 function pickTitle(p,keep){
  const freq={};pages.forEach(q=>new Set(q.lines.map(l=>nk(l.text))).forEach(k=>freq[k]=(freq[k]||0)+1));
  const R=Math.max(4,pages.length*.15);
@@ -424,6 +451,10 @@ function journal(){
   [...arts].forEach(a=>{const r=pages[a].range;if(!r)return;const n=r[1]-r[0]+1,t=a+n;
    if(n>=2&&t<pages.length&&!pages[t].toc&&!pages[t].blank&&!arts.some(x=>Math.abs(x-t)<=1)){arts.push(t);pages[t].big=pickTitle(pages[t],pages[t].big)}});
   arts.sort((x,y)=>x-y);
+  const sig=i=>pages[i].doi||pages[i].abs||pages[i].range;
+  if(arts.filter(sig).length>=3&&arts.filter(sig).length>=arts.length*.6){
+   const f=arts.findIndex(sig);if(f>0)arts.splice(0,f);
+  }
  }
  if(!te&&arts.length<2){ // titles not large enough to detect: use the PDF bookmarks that come after the contents
   const bm=[...new Set(marks.map(m=>m[0]))].filter(i=>i>t0&&!pages[i].toc&&!pages[i].blank).sort((x,y)=>x-y);
@@ -444,7 +475,7 @@ function journal(){
  const tocPages=[];let tocStart=-1;
  for(let i=c0?0:1;i<first;i++){
   const p=pages[i];if(p.blank)continue;
-  if(isToc(p)||(tocPages.length&&tocPages.at(-1)===i-1&&p.nl>=2)){tocPages.push(i);if(tocStart<0){tocStart=i;starts.set(i,'Contents')}}
+  if(isToc(p)||(tocPages.length&&tocPages.at(-1)===i-1&&(p.nl>=2||i===first-1))){tocPages.push(i);if(tocStart<0){tocStart=i;starts.set(i,'Contents')}}
   else starts.set(i,'Front page: '+p.first);
  }
  arts.forEach(i=>starts.set(i,pages[i].big));
@@ -576,6 +607,7 @@ function render(){
   lab.append('Pages',pi);
   const acts=el('div',{className:'acts'});
   acts.append(btn('Preview',()=>preview(list.indexOf(p))),btn('Download',()=>run([p],false)),btn('Delete',()=>{if(p.extra){extraPages.delete(p.from);extraNames.delete(p.from)}else removed.add(p.from);say('');render()},'del'));
+  if(!p.extra&&p.list.length>=8)acts.append(btn('Recheck',()=>recheck(p)));
   if(!p.extra&&edits.has(p.from))acts.append(btn('Reset pages',()=>{edits.delete(p.from);render()}));
   const row=el('div',{className:'row'}),erasedN=boxCount(p);
   row.append(lab,el('span',{className:'count',textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(erasedN?` · ${erasedN} erased`:'')}),acts);
@@ -824,6 +856,16 @@ const d=$('drop');
 d.ondragover=e=>{e.preventDefault();d.classList.add('over')};
 d.ondragleave=()=>d.classList.remove('over');
 d.ondrop=e=>{e.preventDefault();d.classList.remove('over');open(e.dataTransfer.files[0])};
+$('inspGo').onclick=()=>{
+ const n=(+$('inspN').value||1)-1,p=pages&&pages[n];
+ if(!p){$('inspOut').textContent='Load a PDF first, then type a page number.';return}
+ const o=[`Page ${n+1} · body text size ${bodySz.toFixed(1)} · characters ${p.chars}`,
+  `contents page: ${p.toc?'yes':'no'} · lines ending in a number: ${p.nl??'-'} of ${p.lines.length}`,
+  `DOI: ${p.doi||'none'} · printed page range: ${p.range?p.range.join('-'):'none'} · Chinese abstract+keywords: ${p.abs?'yes':'no'} · big title: ${p.big&&typeof p.big==='string'?p.big.slice(0,40):'none'}`,'',
+  'First lines as the tool reads them (size · text):'];
+ [...p.lines].sort((a,b)=>a.y-b.y).slice(0,14).forEach(l=>o.push(`${l.size.toFixed(1)} · ${l.text.slice(0,90)}`));
+ $('inspOut').textContent=o.join('\n');
+};
 $('size').oninput=e=>$('grid').style.setProperty('--thumb',e.target.value+'px');
 $('size').onchange=()=>{if(!pdf)return;const t=$('grid').scrollTop;thumbs();render();$('grid').scrollTop=t};
 $('addBtn').onclick=()=>{
