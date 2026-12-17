@@ -95,7 +95,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 27</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 28</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -281,7 +281,7 @@ async function load(buf){
   const votes={};
   info.forEach((p,i)=>{
    p.big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*2&&!repeats(l)).map(l=>l.text).join(' ');
-   p.toc=p.lines.some(l=>(l.size>=body*1.5&&/目\s*[录次錄]|\bcontents\b/i.test(l.text))||(l.y<p.h*.3&&/^(目[录次錄]|contents)$/i.test(l.text.replace(/\s+/g,''))));
+   p.toc=p.lines.some(l=>(l.size>=body*1.5&&/目\s*[录次錄]|\bcontents\b/i.test(l.text))||(l.y<p.h*.3&&(()=>{const z=l.text.replace(/\s+/g,'');return /^(目[录次錄]|contents)$/i.test(z)||(z.length<=45&&/(目[录次錄]|contents)$/i.test(z))})()));
    p.run=p.lines.some(l=>repeats(l)&&(l.y<p.h*.13||l.y>p.h*.9));
    const all=p.lines.map(l=>l.text).join(' ');
    if((all.match(/(?:[.…·．]\s*){6,}\d+/g)||[]).length>=2)p.toc=true;
