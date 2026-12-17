@@ -95,7 +95,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 21</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 24</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -221,7 +221,7 @@ async function redact(p){
  return data;
 }
 const extraPages=new Map(),extraNames=new Map();let extraSeq=0;
-let bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),erased=new Map(),warned='',offset=0,job=0,observer,dl=null;
+let bodySz=0,allMarks=[],bytes,pdf,pages=[],marks=[],starts=new Map(),custom=new Map(),edits=new Map(),removed=new Set(),erased=new Map(),warned='',offset=0,job=0,observer,dl=null;
 if(window.claude)window.claude.use('downloads').then(d=>dl=d);
 const say=t=>{$('msg').textContent=$('pvMsg').textContent=t;if(!$('prog').hidden)$('progText').textContent=t};
 const clean=s=>s.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80).replace(/[. ]+$/,'');
@@ -251,15 +251,22 @@ async function load(buf){
     const px=x.getImageData(0,0,c.width,c.height).data;blank=true;
     for(let j=0;j<px.length;j+=4)if(px[j]<245||px[j+1]<245||px[j+2]<245){blank=false;break}
    }
-   info.push({lines,h:vp.height,blank});
+   info.push({lines,h:vp.height,blank,chars:lines.reduce((a,l)=>a+l.text.length,0)});
    if(my!==job)return;
    if(i%10===0)say(`Reading page ${i} of ${doc.numPages}…`);
   }
-  const found=[];
-  for(const o of (await doc.getOutline())||[]){
-   try{const d=typeof o.dest==='string'?await doc.getDestination(o.dest):o.dest;
-    if(d)found.push([await doc.getPageIndex(d[0]),o.title]);}catch(e){}
-  }
+  const found=[],flat=[];
+  const walk=async(items,level)=>{
+   for(const o of items||[]){
+    try{const d=typeof o.dest==='string'?await doc.getDestination(o.dest):o.dest;
+     if(d){const i=await doc.getPageIndex(d[0]),kind=d[1]&&d[1].name,y=kind==='XYZ'?d[3]:/^FitB?H$/.test(kind||'')?d[2]:null;
+      if(!level)found.push([i,o.title]);
+      flat.push({i,title:o.title,top:typeof y==='number'?Math.max(0,1-y/info[i].h):0,leaf:!(o.items&&o.items.length)});}}catch(e){}
+    await walk(o.items,level+1);
+   }
+  };
+  await walk(await doc.getOutline(),0);
+  allMarks=flat;
   if(my!==job)return;
   const body=+(Object.entries(sizes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
   const seen={},norm=t=>t.replace(/[\d\s]+/g,'');
@@ -278,13 +285,17 @@ async function load(buf){
    p.run=p.lines.some(l=>repeats(l)&&(l.y<p.h*.13||l.y>p.h*.9));
    const all=p.lines.map(l=>l.text).join(' ');
    if((all.match(/(?:[.…·．]\s*){6,}\d+/g)||[]).length>=2)p.toc=true;
+   p.nl=p.lines.filter(l=>l.text.length>=10&&/\D[\s.…·．]*\d{1,3}$/.test(l.text)&&(l.text.match(/[A-Za-z\u4e00-\u9fff]/g)||[]).length>=6).length;
+   if(i<12&&p.nl>=8&&p.nl>=p.lines.length*.5&&!/参考文献|references/i.test(all))p.toc=true;
+   p.abs=!p.toc&&p.lines.some(l=>l.y<p.h*.7&&/摘\s*要/.test(l.text))&&/关\s*键\s*[词詞]/.test(all);
+   if(p.abs){const t=p.lines.filter(l=>l.y<p.h*.45&&!repeats(l));const m=Math.max(0,...t.map(l=>l.size));p.absTitle=t.filter(l=>l.size===m).slice(0,3).map(l=>l.text).join(' ')}
    p.cont=[...new Set([
     ...[...all.matchAll(/continue[ds]?\s+on\s+(?:page|p\.)\s*(\d+)/gi)].map(m=>+m[1]),
     ...[...all.replace(/\s+/g,'').matchAll(/[下轉转]{1,2}(?:本刊)?第?(\d+)[页頁]/g)].map(m=>+m[1])])];
    p.lines.forEach(l=>{if(l.y>p.h*.9&&/^\d{1,4}$/.test(l.text)){const d=i+1-l.text;votes[d]=(votes[d]||0)+1}});
   });
   offset=+(Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
-  pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();extraPages.clear();extraNames.clear();
+  bodySz=body;pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();extraPages.clear();extraNames.clear();
   const journal=info.some(p=>p.toc)&&(info.filter(p=>p.big&&!p.toc).length>1||found.length>2);
   $('mode').value=journal?'journal':marks.length>1?'marks':body?'head':'manual';
   $('work').hidden=false;
@@ -323,14 +334,22 @@ function journal(){
   const bm=[...new Set(marks.map(m=>m[0]))].filter(i=>i>t0&&!pages[i].toc&&!pages[i].blank).sort((x,y)=>x-y);
   if(bm.length>1){arts.length=0;bm.forEach(i=>{arts.push(i);pages[i].big=(marks.find(m=>m[0]===i)||[0,''])[1]})}
  }
+ // an article that starts with a small title: Chinese abstract + keywords far from the other starts
+ pages.forEach((p,i)=>{
+  if(!p.abs||p.toc||arts.includes(i)||i<=t0)return;
+  const prev=Math.max(0,...arts.filter(a=>a<i)),next=Math.min(pages.length,...arts.filter(a=>a>i));
+  if(arts.length&&i-prev>=4&&next-i>=4){p.big=p.absTitle||p.first;arts.push(i)}
+ });
+ arts.sort((x,y)=>x-y);
  const first=arts[0]??pages.length;
  const nums=arts.map(i=>i+1-offset);
  const isToc=p=>p.toc||nums.filter(n=>p.lines.some(l=>new RegExp('(^|\\s)'+n+'$').test(l.text))).length>=Math.max(2,Math.ceil(nums.length/2));
- starts.set(0,'Cover');
+ const c0=pages[0].toc;
+ if(!c0)starts.set(0,'Cover');
  const tocPages=[];let tocStart=-1;
- for(let i=1;i<first;i++){
+ for(let i=c0?0:1;i<first;i++){
   const p=pages[i];if(p.blank)continue;
-  if(isToc(p)){tocPages.push(i);if(tocStart<0){tocStart=i;starts.set(i,'Contents')}}
+  if(isToc(p)||(tocPages.length&&tocPages.at(-1)===i-1&&p.nl>=2)){tocPages.push(i);if(tocStart<0){tocStart=i;starts.set(i,'Contents')}}
   else starts.set(i,'Front page: '+p.first);
  }
  arts.forEach(i=>starts.set(i,pages[i].big));
@@ -346,10 +365,8 @@ function journal(){
   }
  }
  if(arts.length){
-  const a=arts.at(-1);let lr=a;
-  for(let i=a;i<pages.length;i++)if(pages[i].run&&!pages[i].blank)lr=i;
-  const rc=pages.slice(a).filter(p=>p.run).length;
-  if(rc>=3)for(let i=lr+1;i<pages.length;i++)if(!pages[i].blank&&!starts.has(i))starts.set(i,i===pages.length-1?'Back cover':'Back page: '+pages[i].first);
+  const a=arts.at(-1),body=pages.slice(a).filter(p=>!p.blank).map(p=>p.chars).sort((x,y)=>x-y),med=body[body.length>>1]||0;
+  if(pages.length-a>=4)for(let i=pages.length-1;i>a+1&&(pages[i].blank||pages[i].chars<med*.35);i--)if(!pages[i].blank&&!starts.has(i))starts.set(i,i===pages.length-1?'Back cover':'Back page: '+pages[i].first);
  }
  const last=pages.length-1;
  if(arts.length&&last>arts.at(-1)&&!pages[last].blank&&pages[last].lines.map(l=>l.text).join('').length<200)starts.set(last,'Back cover');
