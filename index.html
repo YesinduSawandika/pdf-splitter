@@ -95,7 +95,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 28</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 29</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -287,6 +287,13 @@ async function load(buf){
    if((all.match(/(?:[.…·．]\s*){6,}\d+/g)||[]).length>=2)p.toc=true;
    p.nl=p.lines.filter(l=>l.text.length>=10&&/\D[\s.…·．]*\d{1,3}$/.test(l.text)&&(l.text.match(/[A-Za-z\u4e00-\u9fff]/g)||[]).length>=6).length;
    if(i<12&&p.nl>=8&&p.nl>=p.lines.length*.5&&!/参考文献|references/i.test(all))p.toc=true;
+   {const refY=(p.lines.find(l=>/^(参考文献|references?)/i.test(l.text.replace(/\s+/g,'')))||{y:1e9}).y;
+    const up=p.lines.filter(l=>l.y<p.h*.6&&l.y<refY);
+    const dm=up.map(l=>l.text.replace(/\s+/g,'').match(/(?:DOI|doi)[:：]?(10\.\d{4,9}\/[^,;，；（(]+)/)).find(Boolean);
+    p.doi=dm?dm[1].toLowerCase().replace(/[.,;]+$/,''):'';
+    const rr=up.map(l=>l.text.match(/[（(]\s*(\d{1,4})\s*[-–—~～]\s*(\d{1,4})\s*[）)]|\d+\s*\(\d+\)\s*[:：]\s*(\d{1,4})\s*[-–—]\s*(\d{1,4})/)).find(Boolean);
+    p.range=rr?(rr[1]?[+rr[1],+rr[2]]:[+rr[3],+rr[4]]):null;
+    if(p.range&&(p.range[1]<p.range[0]||p.range[1]-p.range[0]>200))p.range=null;}
    p.abs=!p.toc&&p.lines.some(l=>l.y<p.h*.7&&/摘\s*要/.test(l.text))&&/关\s*键\s*[词詞]/.test(all);
    if(p.abs){const t=p.lines.filter(l=>l.y<p.h*.45&&!repeats(l));const m=Math.max(0,...t.map(l=>l.size));p.absTitle=t.filter(l=>l.size===m).slice(0,3).map(l=>l.text).join(' ')}
    p.cont=[...new Set([
@@ -296,7 +303,7 @@ async function load(buf){
   });
   offset=+(Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
   bodySz=body;pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();extraPages.clear();extraNames.clear();
-  const journal=info.some(p=>p.toc)&&(info.filter(p=>p.big&&!p.toc).length>1||found.length>2||!!tocArticles());
+  const journal=info.some(p=>p.toc)&&(info.filter(p=>p.big&&!p.toc).length>1||found.length>2||info.filter(p=>!p.toc&&(p.doi||p.abs)).length>=2||!!tocArticles());
   $('mode').value=journal?'journal':marks.length>1?'marks':body?'head':'manual';
   $('work').hidden=false;
   say(body?'':'This PDF has no readable text (it looks scanned). Click the first page of each title, or use Every N pages.');
@@ -382,6 +389,16 @@ function tocArticles(){
  return out.length>=4?out:null;
 }
 
+const nk=t=>t.replace(/[\d\s]+/g,'');
+function pickTitle(p,keep){
+ const freq={};pages.forEach(q=>new Set(q.lines.map(l=>nk(l.text))).forEach(k=>freq[k]=(freq[k]||0)+1));
+ const R=Math.max(4,pages.length*.15);
+ if(keep&&!(freq[nk(keep)]>=R))return keep;
+ const bad=/^(DOI|摘\s*要|关\s*键\s*词|Abstract|Key\s*words|中图分类号|文献标识码|文章编号|收稿日期|基金项目)|^[（(\d\s\-–—~～）)]+$/i;
+ const c=[...p.lines].filter(l=>l.y<p.h*.5&&l.text.trim().length>=4&&!bad.test(l.text.trim())&&!(freq[nk(l.text)]>=R)).sort((a,b)=>b.size-a.size||a.y-b.y);
+ return (c[0]&&c[0].text.trim())||p.first||'Article';
+}
+
 function journal(){
  const minLen=Math.max(1,+$('minp').value|0);
  const arts=[];
@@ -393,6 +410,20 @@ function journal(){
   const prev=arts.at(-1);
   if(prev!==undefined&&(i-prev<minLen||pages.slice(prev,i).every(p=>p.big&&!p.toc)))continue;
   arts.push(i);
+ }
+ if(!te){ // more article starts: a new DOI, or a printed page range with an abstract or big title
+  let prevDoi='';
+  pages.forEach((p,i)=>{
+   if(i<=t0||p.toc||p.blank)return;
+   const nd=p.doi&&p.doi!==prevDoi;if(p.doi)prevDoi=p.doi;
+   const strong=nd||(p.range&&(p.abs||p.big))||(p.abs&&p.big);
+   if(strong&&!arts.some(a=>Math.abs(a-i)<=1)){arts.push(i);p.big=pickTitle(p,p.big)}
+  });
+  arts.sort((x,y)=>x-y);
+  // a printed range like (13-20) tells how many pages the article has: the next article starts right after
+  [...arts].forEach(a=>{const r=pages[a].range;if(!r)return;const n=r[1]-r[0]+1,t=a+n;
+   if(n>=2&&t<pages.length&&!pages[t].toc&&!pages[t].blank&&!arts.some(x=>Math.abs(x-t)<=1)){arts.push(t);pages[t].big=pickTitle(pages[t],pages[t].big)}});
+  arts.sort((x,y)=>x-y);
  }
  if(!te&&arts.length<2){ // titles not large enough to detect: use the PDF bookmarks that come after the contents
   const bm=[...new Set(marks.map(m=>m[0]))].filter(i=>i>t0&&!pages[i].toc&&!pages[i].blank).sort((x,y)=>x-y);
