@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob: https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/; connect-src https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/ https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/ https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style>
-<title>PDF Title Splitter</title>
+<title>Splitora</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* layout: toolbar of settings, then parts list beside a page grid */
@@ -13,7 +13,16 @@ footer a{color:var(--accent)}
 main{max-width:1600px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:16px}
 h1,h2{font-family:var(--h);margin:0;line-height:1.2}h1{font-size:28px;color:var(--accent)}h2{font-size:16px}
 p{margin:0}.mute{color:var(--mute)}
-#drop{border:2px dashed var(--accent);border-radius:8px;padding:28px 16px;text-align:center;background:var(--card);display:grid;gap:10px;justify-items:center}
+#top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));background:var(--card);border-bottom:1px solid var(--line)}
+#top .brand{display:flex;align-items:center;gap:12px;font-family:var(--h);font-weight:700;font-size:17px;color:var(--fg)}
+#top button,#drop .btn{background:linear-gradient(90deg,#3b4fd8,#0a74c4);border:0;color:#fff;border-radius:6px;font-weight:700;padding:9px 18px}
+#top button{font-size:13px;display:flex;gap:8px;align-items:center}
+#hero{text-align:center;padding:64px 0 28px}
+#hero h1{display:inline-block;font-size:clamp(34px,7vw,48px);letter-spacing:.1em;margin-right:-.1em;font-weight:500;background:linear-gradient(90deg,#3b4fd8 0%,#7b3fa0 30%,#ef4444 62%,#f5a524 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#hero p{margin-top:8px;font-size:16px}
+#drop{border:2px dashed #a9bde0;border-radius:16px;padding:48px 16px;text-align:center;background:var(--card);display:grid;gap:16px;justify-items:center;width:100%;box-sizing:border-box;max-width:672px;margin:0 auto}
+#drop .ic{width:48px;height:48px;border-radius:10px;background:#dfe8fb;display:grid;place-items:center}
+#drop .dt{font-weight:700;font-size:17px;margin:0}
 #drop.over{border-style:solid}
 button,.btn{font:inherit;font-weight:600;border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:6px;padding:7px 14px;cursor:pointer}
 button.primary,.btn{background:var(--accent);color:var(--on)}
@@ -97,9 +106,10 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone small{display:none}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
+<div id="top"><div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#1b1f33"/><rect x="7" y="7" width="16" height="4.5" rx="2.2" fill="#2f8cf0"/><rect x="7" y="12.8" width="16" height="4.5" rx="2.2" fill="#f5b83d"/><rect x="7" y="18.6" width="16" height="4.5" rx="2.2" fill="#ef4f5f"/></svg>Splitora</div><button id="upTop" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Upload PDF</button></div>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 23e</strong></p></header>
-<div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
+<header id="hero"><h1>SPLITORA</h1><p class="mute">Split full journal PDFs into individual articles, TOC, and cover pages.</p><p class="mute" style="font-size:11px;margin-top:4px">Your file stays on this computer · Version 1.1</p></header>
+<div id="drop"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3b4fd8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg></div><p class="dt">Drop a full PDF here</p><label class="btn">Choose PDF File<input type="file" id="file" accept="application/pdf,.pdf" hidden></label></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
  <div class="bar">
@@ -807,6 +817,7 @@ async function run(list,zip,withCuts,dir){
 
 const open=async f=>{if(f)load(await f.arrayBuffer())};
 $('file').onchange=e=>{open(e.target.files[0]);e.target.value=''};
+$('upTop').onclick=()=>$('file').click();
 const d=$('drop');
 d.ondragover=e=>{e.preventDefault();d.classList.add('over')};
 d.ondragleave=()=>d.classList.remove('over');
