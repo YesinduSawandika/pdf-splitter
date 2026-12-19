@@ -108,7 +108,7 @@ input,select{text-align:center;text-align-last:center}
 </style>
 <div id="top"><div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#1b1f33"/><rect x="7" y="7" width="16" height="4.5" rx="2.2" fill="#2f8cf0"/><rect x="7" y="12.8" width="16" height="4.5" rx="2.2" fill="#f5b83d"/><rect x="7" y="18.6" width="16" height="4.5" rx="2.2" fill="#ef4f5f"/></svg>Splitora</div><button id="upTop" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Upload PDF</button></div>
 <main>
-<header id="hero"><h1>SPLITORA</h1><p class="mute">Split full journal PDFs into individual articles, TOC, and cover pages.</p><p class="mute" style="font-size:11px;margin-top:4px">Your file stays on this computer · Version 1.2</p></header>
+<header id="hero"><h1>SPLITORA</h1><p class="mute">Split full journal PDFs into individual articles, TOC, and cover pages.</p><p class="mute" style="font-size:11px;margin-top:4px">Your file stays on this computer · Version 1.4</p></header>
 <div id="drop"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3b4fd8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg></div><p class="dt">Drop a full PDF here</p><label class="btn">Choose PDF File<input type="file" id="file" accept="application/pdf,.pdf" hidden></label></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -120,6 +120,7 @@ input,select{text-align:center;text-align-last:center}
   <label>Prefix<input id="prefix" value="A" style="width:80px"></label>
   <label>Start number<input id="start" type="number" min="0" value="1" style="width:100px"></label>
   <label class="check"><input type="checkbox" id="addTitle">Add title to file name</label>
+  <label class="check" title="On a page shared by two articles, permanently erase the part that belongs to the other article. Check the preview before you download."><input type="checkbox" id="autoErase">Auto-remove the other article’s part</label>
  </div>
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div id="merged" style="margin-top:16px" hidden></div>
@@ -341,12 +342,36 @@ function detect(){
    starts.set(f,'Contents');
    if(e+1<pages.length&&!starts.has(e+1))starts.set(e+1,pages[e+1].first)}
  }
- autoMerge();
+ autoMerge();applyAutoErase();
  render();
 }
 let autoMerged=[];
+function applyAutoErase(){
+ const on=$('autoErase')&&$('autoErase').checked;
+ for(const [k,v] of [...erased])erased.set(k,v.filter(r=>r[5]!=='auto'));
+ if(!on)return;
+ for(const m of autoMerged)if(m.shared&&m.by){
+  const a=m.from+':'+m.t,b=m.t+':'+m.t;
+  erased.set(a,[...(erased.get(a)||[]),[0,m.by,1,1-m.by,false,'auto']]);
+  erased.set(b,[...(erased.get(b)||[]),[0,0,1,m.by,false,'auto']]);
+ }
+}
 function autoMerge(){ // continued pages are merged straight away; the list shows what was merged
  autoMerged=[];
+ { // a new article starts in the middle of a page whose top part is the previous article's references
+  const ps=parts().filter(x=>!x.extra&&!x.gone);
+  for(let k=1;k<ps.length;k++){
+   const cur=ps[k],prev=ps[k-1],p=pages[cur.from];
+   if(/^(Cover|Contents|Front page|Back)/.test(prev.title)||/^(Cover|Contents|Front page|Back)/.test(cur.title)||prev.list.includes(cur.from))continue;
+   const hd=p.lines.find(l=>l.size>=bodySz*1.2&&l.y>p.h*.12&&!/^\d+$/.test(l.text));
+   if(!hd||hd.y<p.h*.25)continue;
+   if(p.lines.filter(l=>l.y<hd.y&&/^\s*\[\s*\d+\s*\]/.test(l.text)).length<3)continue;
+   edits.set(prev.from,[...prev.list,cur.from]);
+   const ys=p.lines.filter(l=>l.y>=p.lines.filter(q=>/^\s*\[\s*\d+\s*\]/.test(q.text)).reduce((a,q)=>Math.min(a,q.y),1e9)-1&&l.y<=hd.y).map(l=>l.y);
+   let by=0,gap=0;for(let q=1;q<ys.length;q++)if(ys[q]-ys[q-1]>gap){gap=ys[q]-ys[q-1];by=(ys[q]+ys[q-1])/2/p.h}
+   autoMerged.push({from:prev.from,at:cur.from,t:cur.from,shared:true,by:gap>=8?by:0});
+  }
+ }
  for(let round=0;round<3;round++){
   let changed=false;
   for(const p of parts()){
@@ -370,7 +395,7 @@ function showMerged(){
  for(const m of live){
   const p=all.find(x=>x.from===m.from);if(!p||p.gone)continue;
   const row=document.createElement('div'),t=document.createElement('span');
-  t.textContent=`${p.name}: PDF page ${m.at+1} says “continued on page ${m.num}”, so PDF page ${m.t+1} was added to this file. `;
+  if(m.shared)t.textContent=`${p.name}: PDF page ${m.t+1} also holds the end of this article’s references, so it was added here too (it stays in the next file as well). `;else t.textContent=`${p.name}: PDF page ${m.at+1} says “continued on page ${m.num}”, so PDF page ${m.t+1} was added to this file. `;
   const v=document.createElement('button'),u=document.createElement('button');
   v.textContent='Preview page';v.onclick=()=>preview(0,{name:`PDF page ${m.t+1}`,title:`Continuation for ${p.name}`,list:[m.t],single:true});
   u.textContent='Undo';u.onclick=()=>{edits.set(m.from,p.list.filter(i=>i!==m.t));autoMerged=autoMerged.filter(x=>x!==m);render()};
@@ -823,6 +848,7 @@ async function run(list,zip,withCuts,dir){
 
 const open=async f=>{if(f)load(await f.arrayBuffer())};
 $('file').onchange=e=>{open(e.target.files[0]);e.target.value=''};
+$('autoErase').onchange=()=>{applyAutoErase();render()};
 $('upTop').onclick=()=>$('file').click();
 const d=$('drop');
 d.ondragover=e=>{e.preventDefault();d.classList.add('over')};
