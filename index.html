@@ -320,6 +320,13 @@ function detect(){
   if(m==='every'&&i%Math.max(1,+$('every').value|0)===0)starts.set(i,p.first);
  });
  if(!starts.has(0))starts.set(0,m==='journal'?'Cover':pages[0].first);
+ if(m!=='journal'&&m!=='manual'){ // contents pages (Chinese and English) together in one file
+  const f=pages.findIndex((p,i)=>i<14&&p.toc);
+  if(f>=0){let e=f;while(e+1<pages.length&&e+1<14&&pages[e+1].toc)e++;
+   for(let i=f;i<=e;i++)starts.delete(i);
+   starts.set(f,'Contents');
+   if(e+1<pages.length&&!starts.has(e+1))starts.set(e+1,pages[e+1].first)}
+ }
  render();
 }
 
