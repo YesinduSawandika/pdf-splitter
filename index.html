@@ -82,7 +82,6 @@ input,select{text-align:center;text-align-last:center}
 #parts .name{width:100%;font-weight:700;font-size:16px;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card));border-color:transparent;border-radius:8px;padding:8px 4px}
 #parts li.long .name{grid-column:1/-1;font-size:14px;text-align:left;padding-inline:10px}
 #parts li.long .title{grid-column:1/-1}
-#parts .cHigh{color:#1a7f37}#parts .cMedium{color:#9a6700}#parts .cLow{color:#b42318;font-weight:600}
 #parts .title{font-weight:600;line-height:1.35;overflow-wrap:anywhere;min-width:0}
 #parts .row{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #parts .row label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
@@ -99,7 +98,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 23d</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 23e</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -285,7 +284,7 @@ async function load(buf){
   });
   const votes={};
   info.forEach((p,i)=>{
-   p.big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*2&&!repeats(l)&&!/^\s*(\d+(\.\d+)*[\s、.]|[一二三四五六七八九十]+\s*[、.])/.test(l.text)).map(l=>l.text).join(' ');
+   p.big=p.lines.filter(l=>l.y<p.h*.45&&l.size>=body*2&&!repeats(l)).map(l=>l.text).join(' ');
    p.toc=p.lines.some(l=>(l.size>=body*1.5&&/目\s*[录次錄]|\bcontents\b/i.test(l.text))||(l.y<p.h*.3&&/^(目[录次錄]|contents)$/i.test(l.text.replace(/\s+/g,''))));
    p.run=p.lines.some(l=>repeats(l)&&(l.y<p.h*.13||l.y>p.h*.9));
    const all=p.lines.map(l=>l.text).join(' ');
@@ -293,10 +292,6 @@ async function load(buf){
    p.nl=p.lines.filter(l=>l.text.length>=10&&/\D[\s.…·．]*\d{1,3}$/.test(l.text)&&(l.text.match(/[A-Za-z\u4e00-\u9fff]/g)||[]).length>=6).length;
    if(i<12&&p.nl>=8&&p.nl>=p.lines.length*.5&&!/参考文献|references/i.test(all))p.toc=true;
    if(i<14&&!p.toc&&p.nl>=3&&p.lines.some(l=>l.y<p.h*.5&&(()=>{const z=l.text.replace(/\s+/g,'');return z.length<=60&&(/^(目[录次錄]|contents)/i.test(z)||/(目[录次錄]|contents)$/i.test(z))&&!/参考文献|references/i.test(z)})()))p.toc=true;
-   p.absEn=!p.toc&&p.lines.some(l=>l.y<p.h*.7&&/^\W*abstract\b/i.test(l.text))&&/key\s*words?/i.test(all);
-   p.aff=p.lines.some(l=>l.y<p.h*.65&&l.text.length>=8&&/(大学|医院|研究所|研究院|学院|University|Hospital|Institute|Department|College)/i.test(l.text));
-   {const tx=p.lines.map(l=>l.text).join('');const n=tx.length,odd=(tx.match(/[\uE000-\uF8FF\uFFFD\u0000-\u0008]/g)||[]).length,let_=(tx.match(/[A-Za-z\u4e00-\u9fff]/g)||[]).length;
-    p.garb=n>=40&&(odd/n>.08||(let_/n<.12&&(tx.match(/\d/g)||[]).length/n<.4));p.noText=!p.lines.length&&!p.blank}
    p.abs=!p.toc&&p.lines.some(l=>l.y<p.h*.7&&/摘\s*要/.test(l.text))&&/关\s*键\s*[词詞]/.test(all);
    if(p.abs){const t=p.lines.filter(l=>l.y<p.h*.45&&!repeats(l));const m=Math.max(0,...t.map(l=>l.size));p.absTitle=t.filter(l=>l.size===m).slice(0,3).map(l=>l.text).join(' ')}
    p.cont=[...new Set([
@@ -304,10 +299,6 @@ async function load(buf){
     ...[...all.replace(/\s+/g,'').matchAll(/[下轉转]{1,2}(?:本刊)?第?(\d+)[页頁]/g)].map(m=>+m[1])])];
    p.lines.forEach(l=>{if(l.y>p.h*.9&&/^\d{1,4}$/.test(l.text)){const d=i+1-l.text;votes[d]=(votes[d]||0)+1}});
   });
-  for(let i=1;i<Math.min(20,info.length);i++){ // contents pages without their own heading
-   const p=info[i];
-   if(!p.toc&&info[i-1].toc&&!p.abs&&!p.absEn&&p.nl>=3&&p.nl>=p.lines.length*.3)p.toc=true;
-  }
   offset=+(Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
   bodySz=body;pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();extraPages.clear();extraNames.clear();
   const journal=info.some(p=>p.toc)&&(info.filter(p=>p.big&&!p.toc).length>1||found.length>2);
@@ -318,17 +309,16 @@ async function load(buf){
  }catch(e){say(e.name==='PasswordException'?'This PDF is password protected. Remove the password and try again.':'Could not read this PDF. Check that the file opens normally. '+e.message)}
 }
 
-const meth=new Map();
 function detect(){
- const m=$('mode').value;meth.clear();
+ const m=$('mode').value;
  $('minL').hidden=m!=='journal';$('wordL').hidden=m!=='word';$('everyL').hidden=m!=='every';
  starts=new Map();custom.clear();edits.clear();removed.clear();erased.clear();warned='';
  if(m==='journal')journal();
  if(m==='magazine')magazine();
- if(m==='marks')marks.forEach(([i,t])=>{if(!starts.has(i)){starts.set(i,t);meth.set(i,{m:'PDF bookmark',c:'Medium'})}});
+ if(m==='marks')marks.forEach(([i,t])=>{if(!starts.has(i))starts.set(i,t)});
  let prev='';
  pages.forEach((p,i)=>{
-  if(m==='head'){if(p.heading&&p.heading!==prev){starts.set(i,p.heading);meth.set(i,{m:'Heading change',c:'Medium'})}if(p.heading)prev=p.heading}
+  if(m==='head'){if(p.heading&&p.heading!==prev)starts.set(i,p.heading);if(p.heading)prev=p.heading}
   const w=$('word').value.trim().toLowerCase();
   if(m==='word'&&w){const l=p.lines.slice(0,8).find(l=>l.text.toLowerCase().includes(w));if(l)starts.set(i,l.text)}
   if(m==='every'&&i%Math.max(1,+$('every').value|0)===0)starts.set(i,p.first);
@@ -338,7 +328,7 @@ function detect(){
   const f=pages.findIndex((p,i)=>i<14&&p.toc);
   if(f>=0){let e=f;while(e+1<pages.length&&e+1<14&&pages[e+1].toc)e++;
    for(let i=f;i<=e;i++)starts.delete(i);
-   starts.set(f,'Contents');meth.set(f,{m:'Contents pages',c:'High'});
+   starts.set(f,'Contents');
    if(e+1<pages.length&&!starts.has(e+1))starts.set(e+1,pages[e+1].first)}
  }
  autoMerge();
@@ -413,7 +403,6 @@ function magazine(){
 }
 
 function journal(){
- const viaAbs=new Set(),viaBm=new Set();
  const minLen=Math.max(1,+$('minp').value|0);
  const arts=[];
  const t0=pages.findIndex(p=>p.toc);
@@ -424,27 +413,26 @@ function journal(){
  }
  if(arts.length<2){ // titles not large enough to detect: use the PDF bookmarks that come after the contents
   const bm=[...new Set(marks.map(m=>m[0]))].filter(i=>i>t0&&!pages[i].toc&&!pages[i].blank).sort((x,y)=>x-y);
-  if(bm.length>1){arts.length=0;bm.forEach(i=>{arts.push(i);viaBm.add(i);pages[i].big=(marks.find(m=>m[0]===i)||[0,''])[1]})}
+  if(bm.length>1){arts.length=0;bm.forEach(i=>{arts.push(i);pages[i].big=(marks.find(m=>m[0]===i)||[0,''])[1]})}
  }
  // an article that starts with a small title: Chinese abstract + keywords far from the other starts
  pages.forEach((p,i)=>{
-  if(!(p.abs||(p.absEn&&(p.aff||p.heading)))||p.toc||arts.includes(i)||i<=t0)return;
+  if(!p.abs||p.toc||arts.includes(i)||i<=t0)return;
   const prev=Math.max(0,...arts.filter(a=>a<i)),next=Math.min(pages.length,...arts.filter(a=>a>i));
-  if(arts.length&&i-prev>=4&&next-i>=4){p.big=p.absTitle||p.first;arts.push(i);viaAbs.add(i)}
+  if(arts.length&&i-prev>=4&&next-i>=4){p.big=p.absTitle||p.first;arts.push(i)}
  });
  arts.sort((x,y)=>x-y);
  while(arts.length>2&&(p=>p.nl>=3&&p.nl>=p.lines.length*.35&&!p.abs)(pages[arts[0]]))arts.shift();
  const first=arts[0]??pages.length;
- arts.forEach(i=>{const p=pages[i],sg=p.abs||p.absEn;meth.set(i,viaBm.has(i)?{m:'PDF bookmark',c:'Medium'}:viaAbs.has(i)?{m:'Abstract + keywords',c:'Medium'}:p.big&&sg?{m:'Large title + abstract',c:'High'}:p.big?{m:'Large title',c:'Medium'}:{m:'Other signal',c:'Low'})});
  const nums=arts.map(i=>i+1-offset);
  const isToc=p=>p.toc||nums.filter(n=>p.lines.some(l=>new RegExp('(^|\\s)'+n+'$').test(l.text))).length>=Math.max(2,Math.ceil(nums.length/2));
  const c0=pages[0].toc;
- if(!c0){starts.set(0,'Cover');meth.set(0,{m:'First page',c:'High'})}
+ if(!c0)starts.set(0,'Cover');
  const tocPages=[];let tocStart=-1;
  for(let i=c0?0:1;i<first;i++){
   const p=pages[i];if(p.blank)continue;
-  if(isToc(p)||(tocPages.length&&tocPages.at(-1)===i-1&&p.nl>=2)){tocPages.push(i);if(tocStart<0){tocStart=i;starts.set(i,'Contents');meth.set(i,{m:pages[i].toc?'Contents heading / page-number lines':'Page numbers',c:pages[i].toc?'High':'Medium'})}}
-  else{starts.set(i,'Front page: '+p.first);meth.set(i,{m:'Before first article',c:'Medium'})}
+  if(isToc(p)||(tocPages.length&&tocPages.at(-1)===i-1&&p.nl>=2)){tocPages.push(i);if(tocStart<0){tocStart=i;starts.set(i,'Contents')}}
+  else starts.set(i,'Front page: '+p.first);
  }
  arts.forEach(i=>starts.set(i,pages[i].big));
  if(tocPages.length>1){
@@ -544,22 +532,6 @@ function showIssues(list){
  box.replaceChildren(...rows);
 }
 
-function review(p,list){
- const mm=meth.get(p.from)||{m:p.extra?'Added by you':'Detected',c:'Medium'},w=[];let c=mm.c;
- if(!p.extra&&p.list.length){
-  const L=list.filter(x=>!x.extra).map(x=>x.list.length).sort((a,b)=>a-b),med=L[L.length>>1]||1;
-  if(L.length>=4&&p.list.length>=Math.max(16,med*2.2))w.push('Much longer than the other files – it may hold more than one article. Check the pages.');
-  const last=p.list.at(-1);
-  const ab=p.list.find(j=>j>=p.from+3&&j<=last-2&&(pages[j].abs||(pages[j].absEn&&pages[j].aff)));
-  if(ab!==undefined&&/article|title|abstract|bookmark|signal/i.test(mm.m))w.push(`Another abstract page at PDF page ${ab+1} – a new article may start there.`);
-  const scan=pages.filter(x=>x.noText).length>=pages.length*.3,g=p.list.filter(j=>pages[j].garb||(scan&&pages[j].noText));
-  if(g.length)w.push(`Text cannot be read on PDF page${g.length>1?'s':''} ${ranges(g)} – the title and splitting may be wrong here.`);
-  if(mm.m==='Other signal')w.push('Start was guessed from weak signals.');
- }
- if(w.length&&c!=='Low')c=c==='High'?'Medium':'Low';
- if(w.length>=2)c='Low';
- return{m:mm.m,c,w};
-}
 function render(){
  const all=parts(),list=all.filter(p=>!p.gone);
  $('count').textContent=`${list.length} file${list.length===1?'':'s'} from ${pages.length} pages`+(all.length>list.length?` · ${all.length-list.length} deleted`:'');
@@ -595,10 +567,6 @@ function render(){
   const row=el('div',{className:'row'}),erasedN=boxCount(p);
   row.append(lab,el('span',{className:'count',textContent:`${p.list.length} page${p.list.length>1?'s':''}`+(erasedN?` · ${erasedN} erased`:'')}),acts);
   li.append(inp,el('div',{className:'title',textContent:p.title||'Untitled'}),row);
-  {const r=review(p,list);
-   const sm=el('small',{className:'mute'});sm.append(`#${list.indexOf(p)+1} · PDF pages ${p.list[0]+1}–${p.list.at(-1)+1} · ${r.m} · Confidence: `);
-   sm.append(el('b',{className:'c'+r.c,textContent:r.c}));li.append(sm);
-   r.w.forEach(t=>li.append(el('small',{className:'flag',textContent:'⚠ '+t})))}
   if(p.issues.length)li.append(el('small',{className:'flag',textContent:'Error: continued page needs merge (see the list at the top).'}));
   return li;
  }));
@@ -606,8 +574,7 @@ function render(){
  const uses=pages.map((_,i)=>list.filter(p=>!p.extra&&p.list.includes(i)).length);
  const skip=$('mode').value==='journal';
  const missing=uses.map((n,i)=>!n&&!(skip&&pages[i].blank)?i:-1).filter(i=>i>=0),twice=uses.map((n,i)=>n>1?i:-1).filter(i=>i>=0);
- const bad=pages.map((p,i)=>p.garb?i:-1).filter(i=>i>=0),nt0=pages.map((p,i)=>p.noText?i:-1).filter(i=>i>=0),nt=nt0.length>=pages.length*.3?nt0:[];
- $('check').textContent=(bad.length?`⚠ Unreadable text (font problem) on PDF pages ${ranges(bad)}. `:'')+(nt.length?`⚠ No text on PDF pages ${ranges(nt)} (scanned images?). `:'')+`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`+(()=>{const c=[...starts].find(([i,t])=>t==='Contents');if(!c)return '';const f=c[0],n=[...starts.keys()].sort((a,b)=>a-b).find(x=>x>f)??pages.length;return ` · Contents: pages ${ranges(edits.get(f)||Array.from({length:n-f},(_,k)=>f+k))}`})();
+ $('check').textContent=`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`+(()=>{const c=[...starts].find(([i,t])=>t==='Contents');if(!c)return '';const f=c[0],n=[...starts.keys()].sort((a,b)=>a-b).find(x=>x>f)??pages.length;return ` · Contents: pages ${ranges(edits.get(f)||Array.from({length:n-f},(_,k)=>f+k))}`})();
  [...$('grid').children].forEach((el,i)=>{
   const k=all.findIndex(p=>p.from===i),left=$('mode').value==='journal'&&pages[i].blank;
   el.setAttribute('aria-pressed',k>=0);
