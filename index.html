@@ -108,7 +108,7 @@ input,select{text-align:center;text-align-last:center}
 </style>
 <div id="top"><div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#1b1f33"/><rect x="7" y="7" width="16" height="4.5" rx="2.2" fill="#2f8cf0"/><rect x="7" y="12.8" width="16" height="4.5" rx="2.2" fill="#f5b83d"/><rect x="7" y="18.6" width="16" height="4.5" rx="2.2" fill="#ef4f5f"/></svg>Splitora</div><button id="upTop" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Upload PDF</button></div>
 <main>
-<header id="hero"><h1>SPLITORA</h1><p class="mute">Split full journal PDFs into individual articles, TOC, and cover pages.</p><p class="mute" style="font-size:11px;margin-top:4px">Your file stays on this computer · Version 1.1</p></header>
+<header id="hero"><h1>SPLITORA</h1><p class="mute">Split full journal PDFs into individual articles, TOC, and cover pages.</p><p class="mute" style="font-size:11px;margin-top:4px">Your file stays on this computer · Version 1.2</p></header>
 <div id="drop"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3b4fd8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg></div><p class="dt">Drop a full PDF here</p><label class="btn">Choose PDF File<input type="file" id="file" accept="application/pdf,.pdf" hidden></label></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -545,6 +545,12 @@ function showIssues(list){
 function render(){
  const all=parts(),list=all.filter(p=>!p.gone);
  $('count').textContent=`${list.length} file${list.length===1?'':'s'} from ${pages.length} pages`+(all.length>list.length?` · ${all.length-list.length} deleted`:'');
+ if($('mode').value==='journal'){
+  const c={cover:0,toc:0,art:0,front:0,back:0};
+  for(const p of list){if(p.extra)continue;const t=p.title||'';
+   if(t==='Cover')c.cover++;else if(t==='Contents')c.toc++;else if(/^Front page/.test(t))c.front++;else if(/^Back (page|cover)/.test(t))c.back++;else c.art++}
+  $('count').textContent+=` · Scan of all ${pages.length} pages: ${c.art} article${c.art===1?'':'s'}, ${c.cover} cover, ${c.toc} contents file, ${c.front} front page${c.front===1?'':'s'}, ${c.back} back page${c.back===1?'':'s'}`;
+ }
  $('go').disabled=!list.length;
  const btn=(text,fn,cls)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(cls)b.className=cls;return b};
  const el=(tag,props)=>Object.assign(document.createElement(tag),props);
