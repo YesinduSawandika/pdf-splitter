@@ -108,7 +108,7 @@ input,select{text-align:center;text-align-last:center}
 </style>
 <div id="top"><div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#1b1f33"/><rect x="7" y="7" width="16" height="4.5" rx="2.2" fill="#2f8cf0"/><rect x="7" y="12.8" width="16" height="4.5" rx="2.2" fill="#f5b83d"/><rect x="7" y="18.6" width="16" height="4.5" rx="2.2" fill="#ef4f5f"/></svg>Splitora</div><button id="upTop" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Upload PDF</button></div>
 <main>
-<header id="hero"><h1>SPLITORA</h1><p class="mute">Split full journal PDFs into individual articles, TOC, and cover pages.</p><p class="mute" style="font-size:11px;margin-top:4px">Your file stays on this computer · Version 1.3</p></header>
+<header id="hero"><h1>SPLITORA</h1><p class="mute">Split full journal PDFs into individual articles, TOC, and cover pages.</p><p class="mute" style="font-size:11px;margin-top:4px">Your file stays on this computer · Version 1.5</p></header>
 <div id="drop"><div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3b4fd8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg></div><p class="dt">Drop a full PDF here</p><label class="btn">Choose PDF File<input type="file" id="file" accept="application/pdf,.pdf" hidden></label></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -120,6 +120,7 @@ input,select{text-align:center;text-align-last:center}
   <label>Prefix<input id="prefix" value="A" style="width:80px"></label>
   <label>Start number<input id="start" type="number" min="0" value="1" style="width:100px"></label>
   <label class="check"><input type="checkbox" id="addTitle">Add title to file name</label>
+  <label class="check" title="On a page shared by two articles, permanently erase the part that belongs to the other article. Check the preview before you download."><input type="checkbox" id="autoErase">Auto-remove the other article’s part</label>
  </div>
  <div id="issues" role="alert" style="margin-top:16px" hidden></div>
  <div id="merged" style="margin-top:16px" hidden></div>
@@ -311,7 +312,7 @@ async function load(buf){
   });
   offset=+(Object.entries(votes).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
   bodySz=body;pdf=doc;bytes=buf;pages=info;marks=found;custom.clear();extraPages.clear();extraNames.clear();
-  const journal=info.some(p=>p.toc)&&(info.filter(p=>p.big&&!p.toc).length>1||found.length>2);
+  const journal=info.some(p=>p.toc)&&(info.filter(p=>p.big&&!p.toc).length>1||found.length>2||(tocArticles()||[]).length>=4);
   $('mode').value=journal?'journal':flat.filter(m=>m.leaf).length>=8?'magazine':marks.length>1?'marks':body?'head':'manual';
   $('work').hidden=false;
   say(body?'':'This PDF has no readable text (it looks scanned). Click the first page of each title, or use Every N pages.');
@@ -341,10 +342,20 @@ function detect(){
    starts.set(f,'Contents');
    if(e+1<pages.length&&!starts.has(e+1))starts.set(e+1,pages[e+1].first)}
  }
- autoMerge();
+ autoMerge();applyAutoErase();
  render();
 }
 let autoMerged=[];
+function applyAutoErase(){
+ const on=$('autoErase')&&$('autoErase').checked;
+ for(const [k,v] of [...erased])erased.set(k,v.filter(r=>r[5]!=='auto'));
+ if(!on)return;
+ for(const m of autoMerged)if(m.shared&&m.by){
+  const a=m.from+':'+m.t,b=m.t+':'+m.t;
+  erased.set(a,[...(erased.get(a)||[]),[0,m.by,1,1-m.by,false,'auto']]);
+  erased.set(b,[...(erased.get(b)||[]),[0,0,1,m.by,false,'auto']]);
+ }
+}
 function autoMerge(){ // continued pages are merged straight away; the list shows what was merged
  autoMerged=[];
  { // a new article starts in the middle of a page whose top part is the previous article's references
@@ -355,7 +366,10 @@ function autoMerge(){ // continued pages are merged straight away; the list show
    const hd=p.lines.find(l=>l.size>=bodySz*1.2&&l.y>p.h*.12&&!/^\d+$/.test(l.text));
    if(!hd||hd.y<p.h*.25)continue;
    if(p.lines.filter(l=>l.y<hd.y&&/^\s*\[\s*\d+\s*\]/.test(l.text)).length<3)continue;
-   edits.set(prev.from,[...prev.list,cur.from]);autoMerged.push({from:prev.from,at:cur.from,t:cur.from,shared:true});
+   edits.set(prev.from,[...prev.list,cur.from]);
+   const ys=p.lines.filter(l=>l.y>=p.lines.filter(q=>/^\s*\[\s*\d+\s*\]/.test(q.text)).reduce((a,q)=>Math.min(a,q.y),1e9)-1&&l.y<=hd.y).map(l=>l.y);
+   let by=0,gap=0;for(let q=1;q<ys.length;q++)if(ys[q]-ys[q-1]>gap){gap=ys[q]-ys[q-1];by=(ys[q]+ys[q-1])/2/p.h}
+   autoMerged.push({from:prev.from,at:cur.from,t:cur.from,shared:true,by:gap>=8?by:0});
   }
  }
  for(let round=0;round<3;round++){
@@ -423,27 +437,104 @@ function magazine(){
  // any page before the first bookmark or not claimed stays with the file before it
 }
 
+let how='';
+const nk=t=>t.replace(/[\d\s]+/g,'');
+// Read the contents pages: every entry has a printed page number. Use them as the article starts.
+function tocArticles(){
+ const nz=t=>t.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g,'');
+ const ent=[];
+ const tp=[];for(let i=0;i<Math.min(pages.length,12);i++)if(pages[i].toc)tp.push(i);
+ for(const i of tp){
+  let buf=[];
+  for(const l of pages[i].lines){
+   const segs=l.text.split(/[◢◣◤◥▲]/);
+   if(segs.length>1){buf=[];}
+   const t=segs.at(-1).replace(/^[\s,，.、\u2002\u00a0]+/,'').trim();
+   if(!t)continue;
+   if(/^[◢◣◤◥■●▲◆◇•·\-–—\s]+$/.test(t)){buf=[];continue}
+   const m=t.match(/(?:(?:[.…·．]\s*){3,}|\s)\s*(\d{1,3})\s*$/);
+   const hasLead=/(?:[.…·．]\s*){4,}/.test(t);
+   if(m&&(hasLead||buf.length)){
+    const num=+m[1],head=t.replace(/(?:[.…·．]\s*)*\d{1,3}\s*$/,'').trim();
+    const h2=head.replace(/[（(][^（()）]*[）)]\s*$/,'').trim();
+    const parts=[...buf,h2].filter(x=>x&&!/^[（(]/.test(x));
+    const title=parts.join(' ').replace(/\s+/g,' ').trim();
+    if(title)ent.push({num,title,from:i,lead:hasLead});
+    buf=[];
+   }else buf.push(t);
+  }
+ }
+ how='contents not used: '+ent.length+' lines read, '+ent.filter(e=>e.lead).length+' with dotted leaders';
+ if(ent.length>=4){
+  const cp=(a,b)=>{let k=0;while(k<a.length&&k<b.length&&a[k]===b[k])k++;return k},cs=(a,b)=>{let k=0;while(k<a.length&&k<b.length&&a[a.length-1-k]===b[b.length-1-k])k++;return k};
+  const T=ent.map(e=>e.title);let pre=T[0].length,suf=T[0].length;
+  T.forEach(t=>{pre=Math.min(pre,cp(T[0],t));suf=Math.min(suf,cs(T[0],t))});
+  ent.forEach(e=>{const t=e.title;let a=pre>=4?pre:0,b=suf>=4?suf:0;if(a+b<t.length)e.title=t.slice(a,t.length-b).trim()});
+ }
+ if(ent.length<4||ent.filter(e=>e.lead).length<ent.length*.8)return null; // only trust contents lines with dotted leaders
+ tocArticles.dbg=ent.map(e=>[e.num,e.title,e.lead]);
+ // keep a rising list of page numbers (the English contents repeat the same numbers)
+ // numbers bigger than the page count are not page numbers (phone numbers, postal codes); the English contents repeat the same numbers
+ const seen=new Set(),list=[];
+ for(const e of ent){if(e.num<1||e.num>pages.length||seen.has(e.num))continue;seen.add(e.num);list.push(e)}
+ list.sort((a,b)=>a.num-b.num);
+ if(list.length<4){how='contents not used: only '+list.length+' rising page numbers';return null}
+ // find the shift between printed page number and PDF page: the title must be on that page
+ let best=null;
+ const ptxt=pages.map(p=>nz(p.lines.map(l=>l.text).join('')));
+ const common=k=>ptxt.filter(t=>t.includes(k)).length>Math.max(3,pages.length*.2);
+ for(let o=-8;o<=14;o++){
+  let hit=0,all=0;
+  for(const e of list){
+   const p=pages[e.num+o-1],s=nz(e.title);
+   if(s.length<4)continue;all++;
+   const txt=p?ptxt[e.num+o-1]:'';
+   const keys=[];for(let k=0;k+5<=Math.min(s.length,36);k+=3)keys.push(s.slice(k,k+5));keys.push(s.slice(-5));
+   if(s.length<8)keys.push(s);
+   if(keys.some(k=>txt.includes(k)&&!common(k)))hit++;
+  }
+  if(!best||hit>best.hit)best={o,hit,all};
+ }
+ how='contents not used: titles found on '+best.hit+' of '+best.all+' pages';
+ if(best.hit<Math.ceil(best.all*.5))return null;
+ how='titles and page numbers from the contents page ('+list.length+' entries, shift '+best.o+')';
+ const out=[],maxFrom=Math.max(...list.map(e=>e.from));
+ for(const e of list){const i=e.num+best.o-1;if(i>maxFrom&&i<pages.length&&!out.some(x=>x[0]===i)){const t=pickTitle(pages[i],null,true);out.push([i,(t&&t.length>=3)?t:e.title])}}
+ return out.length>=4?out:null;
+}
+function pickTitle(p,keep,strict){
+ const freq={};pages.forEach(q=>new Set(q.lines.map(l=>nk(l.text))).forEach(k=>freq[k]=(freq[k]||0)+1));
+ const R=Math.max(4,pages.length*.15);
+ if(keep&&!(freq[nk(keep)]>=R))return keep;
+ const bad=/^(DOI|摘\s*要|关\s*键\s*词|Abstract|Key\s*words|中图分类号|文献标识码|文章编号|收稿日期|基金项目)|^[（(\d\s\-–—~～）)]+$/i;
+ const c=[...p.lines].filter(l=>l.y<p.h*.5&&l.text.trim().length>=4&&!bad.test(l.text.trim())&&!(freq[nk(l.text)]>=R)).sort((a,b)=>b.size-a.size||a.y-b.y);
+ return (c[0]&&c[0].text.trim())||(strict?'':(p.first||'Article'));
+}
+
 function journal(){
  const minLen=Math.max(1,+$('minp').value|0);
  const arts=[];
  const t0=pages.findIndex(p=>p.toc);
- for(const i of pages.map((p,i)=>i&&p.big&&!p.toc&&i>t0?i:-1).filter(i=>i>0)){
+ how='';const te=tocArticles(); // the contents page tells how many articles there are and where each starts
+ if(!te)how=(how?how+'. ':'')+'titles found from big text';
+ if(te)te.forEach(([i,t])=>{arts.push(i);pages[i].big=t});
+ else for(const i of pages.map((p,i)=>i&&p.big&&!p.toc&&i>t0?i:-1).filter(i=>i>0)){
   const prev=arts.at(-1);
   if(prev!==undefined&&(i-prev<minLen||pages.slice(prev,i).every(p=>p.big&&!p.toc)))continue;
   arts.push(i);
  }
- if(arts.length<2){ // titles not large enough to detect: use the PDF bookmarks that come after the contents
+ if(!te&&arts.length<2){ // titles not large enough to detect: use the PDF bookmarks that come after the contents
   const bm=[...new Set(marks.map(m=>m[0]))].filter(i=>i>t0&&!pages[i].toc&&!pages[i].blank).sort((x,y)=>x-y);
   if(bm.length>1){arts.length=0;bm.forEach(i=>{arts.push(i);pages[i].big=(marks.find(m=>m[0]===i)||[0,''])[1]})}
  }
  // an article that starts with a small title: Chinese abstract + keywords far from the other starts
  pages.forEach((p,i)=>{
-  if(!p.abs||p.toc||arts.includes(i)||i<=t0)return;
+  if(te||!p.abs||p.toc||arts.includes(i)||i<=t0)return;
   const prev=Math.max(0,...arts.filter(a=>a<i)),next=Math.min(pages.length,...arts.filter(a=>a>i));
   if(arts.length&&i-prev>=4&&next-i>=4){p.big=p.absTitle||p.first;arts.push(i)}
  });
  arts.sort((x,y)=>x-y);
- while(arts.length>2&&(p=>p.nl>=3&&p.nl>=p.lines.length*.35&&!p.abs)(pages[arts[0]]))arts.shift();
+ while(!te&&arts.length>2&&(p=>p.nl>=3&&p.nl>=p.lines.length*.35&&!p.abs)(pages[arts[0]]))arts.shift();
  const first=arts[0]??pages.length;
  const nums=arts.map(i=>i+1-offset);
  const isToc=p=>p.toc||nums.filter(n=>p.lines.some(l=>new RegExp('(^|\\s)'+n+'$').test(l.text))).length>=Math.max(2,Math.ceil(nums.length/2));
@@ -601,7 +692,7 @@ function render(){
  const uses=pages.map((_,i)=>list.filter(p=>!p.extra&&p.list.includes(i)).length);
  const skip=$('mode').value==='journal';
  const missing=uses.map((n,i)=>!n&&!(skip&&pages[i].blank)?i:-1).filter(i=>i>=0),twice=uses.map((n,i)=>n>1?i:-1).filter(i=>i>=0);
- $('check').textContent=`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`+(()=>{const c=[...starts].find(([i,t])=>t==='Contents');if(!c)return '';const f=c[0],n=[...starts.keys()].sort((a,b)=>a-b).find(x=>x>f)??pages.length;return ` · Contents: pages ${ranges(edits.get(f)||Array.from({length:n-f},(_,k)=>f+k))}`})();
+ $('check').textContent=`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`+($('mode').value==='journal'&&how?` · Method: ${how}`:'')+(()=>{const c=[...starts].find(([i,t])=>t==='Contents');if(!c)return '';const f=c[0],n=[...starts.keys()].sort((a,b)=>a-b).find(x=>x>f)??pages.length;return ` · Contents: pages ${ranges(edits.get(f)||Array.from({length:n-f},(_,k)=>f+k))}`})();
  [...$('grid').children].forEach((el,i)=>{
   const k=all.findIndex(p=>p.from===i),left=$('mode').value==='journal'&&pages[i].blank;
   el.setAttribute('aria-pressed',k>=0);
@@ -834,6 +925,7 @@ async function run(list,zip,withCuts,dir){
 
 const open=async f=>{if(f)load(await f.arrayBuffer())};
 $('file').onchange=e=>{open(e.target.files[0]);e.target.value=''};
+$('autoErase').onchange=()=>{applyAutoErase();render()};
 $('upTop').onclick=()=>$('file').click();
 const d=$('drop');
 d.ondragover=e=>{e.preventDefault();d.classList.add('over')};
