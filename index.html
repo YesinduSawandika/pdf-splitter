@@ -95,7 +95,7 @@ input,select{text-align:center;text-align-last:center}
 #parts li.gone .acts{grid-column:2;grid-row:1}
 </style>
 <main>
-<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 23</strong></p></header>
+<header style="text-align:center"><h1>PDF Title Splitter</h1><p class="mute">Split one big PDF into A1, A2, A3 by title. Your file stays on this computer. <strong>Version 23b</strong></p></header>
 <div id="drop"><label class="btn">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" hidden></label><p class="mute">or drop it here</p></div>
 <p id="msg" role="status"></p>
 <div id="work" hidden>
@@ -287,6 +287,7 @@ async function load(buf){
    if((all.match(/(?:[.…·．]\s*){6,}\d+/g)||[]).length>=2)p.toc=true;
    p.nl=p.lines.filter(l=>l.text.length>=10&&/\D[\s.…·．]*\d{1,3}$/.test(l.text)&&(l.text.match(/[A-Za-z\u4e00-\u9fff]/g)||[]).length>=6).length;
    if(i<12&&p.nl>=8&&p.nl>=p.lines.length*.5&&!/参考文献|references/i.test(all))p.toc=true;
+   if(i<14&&!p.toc&&p.nl>=3&&p.lines.some(l=>l.y<p.h*.5&&(()=>{const z=l.text.replace(/\s+/g,'');return z.length<=60&&(/^(目[录次錄]|contents)/i.test(z)||/(目[录次錄]|contents)$/i.test(z))&&!/参考文献|references/i.test(z)})()))p.toc=true;
    p.abs=!p.toc&&p.lines.some(l=>l.y<p.h*.7&&/摘\s*要/.test(l.text))&&/关\s*键\s*[词詞]/.test(all);
    if(p.abs){const t=p.lines.filter(l=>l.y<p.h*.45&&!repeats(l));const m=Math.max(0,...t.map(l=>l.size));p.absTitle=t.filter(l=>l.size===m).slice(0,3).map(l=>l.text).join(' ')}
    p.cont=[...new Set([
@@ -375,6 +376,7 @@ function journal(){
   if(arts.length&&i-prev>=4&&next-i>=4){p.big=p.absTitle||p.first;arts.push(i)}
  });
  arts.sort((x,y)=>x-y);
+ while(arts.length>2&&(p=>p.nl>=3&&p.nl>=p.lines.length*.35&&!p.abs)(pages[arts[0]]))arts.shift();
  const first=arts[0]??pages.length;
  const nums=arts.map(i=>i+1-offset);
  const isToc=p=>p.toc||nums.filter(n=>p.lines.some(l=>new RegExp('(^|\\s)'+n+'$').test(l.text))).length>=Math.max(2,Math.ceil(nums.length/2));
@@ -526,7 +528,7 @@ function render(){
  const uses=pages.map((_,i)=>list.filter(p=>!p.extra&&p.list.includes(i)).length);
  const skip=$('mode').value==='journal';
  const missing=uses.map((n,i)=>!n&&!(skip&&pages[i].blank)?i:-1).filter(i=>i>=0),twice=uses.map((n,i)=>n>1?i:-1).filter(i=>i>=0);
- $('check').textContent=`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`;
+ $('check').textContent=`Page check · Not in any file: ${ranges(missing)||'none'} · In more than one file: ${ranges(twice)||'none'}`+(()=>{const c=[...starts].find(([i,t])=>t==='Contents');if(!c)return '';const f=c[0],n=[...starts.keys()].sort((a,b)=>a-b).find(x=>x>f)??pages.length;return ` · Contents: pages ${ranges(edits.get(f)||Array.from({length:n-f},(_,k)=>f+k))}`})();
  [...$('grid').children].forEach((el,i)=>{
   const k=all.findIndex(p=>p.from===i),left=$('mode').value==='journal'&&pages[i].blank;
   el.setAttribute('aria-pressed',k>=0);
